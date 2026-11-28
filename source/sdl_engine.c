@@ -723,7 +723,9 @@ int emulator_hold(int *condition) {
 void emulator_exit(void) {
 
 	/* If the rcfile is scheduled for writing then get user confirmation
-	 * for writing to sz81rc so that they can choose to discard changes */
+	 * for writing to sz81rc so that they can choose to discard changes.
+	 * Atari: no question, clean_up_before_exit() just saves it. */
+#ifndef PLATFORM_ATARI
 	if (rcfile.rewrite) {
 		dialog.text[0] = "Write to";
 		dialog.text[1] = RESOURCE_FILE "?";
@@ -736,6 +738,7 @@ void emulator_exit(void) {
 		emulator_hold(&dialog.state);
 		if (dialog.retval == SDLK_n) rcfile.rewrite = FALSE;
 	}
+#endif
 
 	/* If runopts is active then restore variables else the rcfile might
 	 * be flagged for saving and it'll erroneously save the previewed ones */
