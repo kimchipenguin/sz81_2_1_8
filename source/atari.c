@@ -399,6 +399,8 @@ static int dlg_any_open(void);
 static int dlg_is_window(short handle);
 static void dlg_key(int sc, const unsigned char *down);
 static int dlg_wants_shift(void);
+static int ss_exit(WDIALOG *wd, short obj);
+static int st_is_open(void);
 static void joy_pump(int focus);
 
 /* Turn the key changes since the last pump into SDL key events: modifier
@@ -1534,6 +1536,14 @@ static WDIALOG *st_wd;
 static int dlg_keys[DLG_KEYS], dlg_nkeys;	/* keys typed into the dialog */
 static short dlg_kstate;
 
+/* State slot dialog (T_SSTATE), see atari_sstate_dialog() */
+static OBJECT *ss_tree;
+static WDIALOG *ss_wd;
+static int ss_open;			/* emulator_hold() watches it */
+static int ss_mode, ss_choice;
+static char ss_title[24], ss_text[9][16];
+static int menu_shown;			/* the GEM menu bar, see Menu bar */
+
 static short button_height(void) {
 	return gl_hchar + 2 < 17 ? 17 : gl_hchar + 2;
 }
@@ -1997,7 +2007,7 @@ static void js_hint(int text) {
 	o->ob_spec.free_string = rs(text);
 	o->ob_width = strlen(o->ob_spec.free_string) * gl_wchar;
 	o->ob_x = (st_tree[JS(JS_FRAME)].ob_width - o->ob_width) / 2;
-	if (dlg_any_open()) redraw_wdobj(st_wd, ST_PAGES);
+	if (st_is_open()) redraw_wdobj(st_wd, ST_PAGES);
 }
 
 static void js_fill(OBJECT *t) {
@@ -2135,18 +2145,24 @@ static int st_init(void) {
 	return TRUE;
 }
 
-static int dlg_any_open(void) {
+/* Settings and the state slots may be open at the same time */
+static int st_is_open(void) {
 	return st_wd != NULL && (st_wd->mode & WD_OPEN);
 }
 
-/* On exit: returns TRUE if the dialog exists (open or not) */
-static int dlg_any(void) {
-	return st_wd != NULL;
+static int dlg_any_open(void) {
+	return ss_open || st_is_open();
 }
 
-/* On exit: returns TRUE if window handle is the open dialog */
+/* On exit: returns TRUE if a dialog exists (open or not) */
+static int dlg_any(void) {
+	return st_wd != NULL || ss_wd != NULL;
+}
+
+/* On exit: returns TRUE if window handle is one of the open dialogs */
 static int dlg_is_window(short handle) {
-	return dlg_any_open() && st_wd->win_handle == handle;
+	return (ss_open && ss_wd->win_handle == handle) ||
+		(st_is_open() && st_wd->win_handle == handle);
 }
 
 /* On exit: returns TRUE if a box of the Joystick page waits for a key */
@@ -2208,7 +2224,7 @@ static int st_exit(WDIALOG *wd, short obj) {
 
 /* Opens the dialog on a page, or shows the page if it is open */
 static void dlg_open(int page) {
-	if (dlg_any_open()) {
+	if (st_is_open()) {
 		wind_set(st_wd->win_handle, WF_TOP, 0, 0, 0, 0);
 		if (page != st_tabs.active) {
 			js_end(SDLK_UNKNOWN);
@@ -2269,11 +2285,19 @@ static void dlg_poll(void) {
 	if (!keytab) keytab = (_KEYTAB *)Keytbl((void *)-1, (void *)-1, (void *)-1);
 	for (i = 0; i < dlg_nkeys && dlg_any_open(); i++) {
 		sc = dlg_keys[i];
-		if (js_capture >= 0) {
+		/* CF-Lib gives a key to the top dialog, as the two below must */
+		top = our_top_window();
+		if (js_capture >= 0 && st_is_open() && top == st_wd->win_handle) {
 			js_typed(sc, dlg_kstate);
 			continue;
 		}
 		if (is_modifier(sc)) continue;
+		/* The state slots: the digit keys 1-9 pick one */
+		if (ss_open && top == ss_wd->win_handle && sc >= 0x02 && sc <= 0x0a) {
+			if (ss_exit(ss_wd, SS_SLOT1 + sc - 0x02))
+				close_wdial(ss_wd);
+			continue;
+		}
 		if (sc == SC_ESC) {
 			key = 0x6100;
 		} else if (sc == SC_ENTER || sc == SC_RETURN) {
@@ -2300,6 +2324,111 @@ static void dlg_poll(void) {
 			mouse_flush();
 		}
 	}
+}
+
+/***************************************************************************
+ * State slot dialog                                                       *
+ ***************************************************************************/
+/* File > Load State / Save State (F5/F4) as a window dialog instead of
+ * sz81's own: nine slot buttons, "saved" or "empty"; the keys 1-9 pick one
+ * too. The emulator is held while it is open, as with sz81's dialog. Its
+ * messages are alerts. */
+
+/* On exit: returns TRUE to close the dialog */
+static int ss_exit(WDIALOG *wd, short obj) {
+	int slot = (obj & 0x7FFF) - SS_SLOT1;
+
+	if (slot >= 0 && slot < 9) {
+		if (ss_mode == SSTATE_MODE_LOAD && !save_state_dialog.slots[slot]) {
+			rs_alert(AL_SSEMPTY);
+			set_state(wd->tree, SS_SLOT1 + slot, OS_SELECTED, FALSE);
+			redraw_wdobj(wd, SS_SLOT1 + slot);
+			return FALSE;
+		}
+		ss_choice = slot;
+	}
+	ss_open = FALSE;
+	return TRUE;		/* a slot, Cancel, Undo, Escape, the closer */
+}
+
+/* From toggle_sstate_state(). On exit: returns TRUE if this dialog is the
+ * one to use (GEM front end), FALSE for sz81's own */
+int atari_sstate_dialog(int mode) {
+	int i;
+
+	if (!menu_shown) return FALSE;
+	if (ss_open) {			/* open already: to the front */
+		wind_set(ss_wd->win_handle, WF_TOP, 0, 0, 0, 0);
+		return TRUE;
+	}
+	if (mode != SSTATE_MODE_SAVE && mode != SSTATE_MODE_LOAD) return TRUE;
+	/* A state belongs to a program: its name is the folder of the slots */
+	if (!load_file_dialog.loaded[0]) {
+		rs_alert(AL_SSNOPROG);
+		ikbd_resync();
+		return TRUE;
+	}
+	save_state_dialog_slots_populate();
+
+	if (!ss_tree) {
+		rsrc_gaddr(R_TREE, T_SSTATE, &ss_tree);
+		ss_tree[SS_TITLE].ob_spec.free_string = ss_title;
+		for (i = 0; i < 9; i++)
+			ss_tree[SS_SLOT1 + i].ob_spec.free_string = ss_text[i];
+		fix_dial(ss_tree);
+		aesfix_userdefs(ss_tree);
+	}
+	snprintf(ss_title, sizeof(ss_title), "%s",
+		rs(mode == SSTATE_MODE_SAVE ? FS_SS_SAVE : FS_SS_LOAD));
+	for (i = 0; i < 9; i++) {
+		snprintf(ss_text[i], sizeof(ss_text[i]), "%d  %s", i + 1,
+			rs(save_state_dialog.slots[i] ? FS_SS_USED : FS_SS_FREE));
+		set_state(ss_tree, SS_SLOT1 + i, OS_SELECTED, FALSE);
+	}
+	set_state(ss_tree, SS_CANCEL, OS_SELECTED, FALSE);
+
+	/* A new window each time: the title is its name */
+	if (!(ss_wd = create_wdial(ss_tree, NULL, 0, WOCB_NULL, ss_exit))) {
+		rs_alert(AL_NOMEM);
+		return TRUE;
+	}
+	ss_wd->edit_obj = 0;
+	ss_mode = mode;
+	ss_choice = -1;
+	dlg_nkeys = 0;
+	mouse_flush();	/* the button that chose the menu entry */
+	open_wdial(ss_wd, -1, -1);
+	if (ss_wd->win_handle <= 0) {
+		rs_alert(AL_NOWINDOW);
+	} else {
+		ss_open = TRUE;
+		emulator_hold(&ss_open);	/* until ss_exit() or a quit */
+	}
+	ss_open = FALSE;
+	if (ss_wd->mode & WD_OPEN) close_wdial(ss_wd);
+	delete_wdial(ss_wd);
+	ss_wd = NULL;
+	ikbd_resync();
+
+	if (ss_choice < 0 || interrupted == INTERRUPT_EMULATOR_EXIT) return TRUE;
+	/* Settings may have reset the machine meanwhile: no program, no state */
+	if (!load_file_dialog.loaded[0]) {
+		rs_alert(AL_SSNOPROG);
+		ikbd_resync();
+		return TRUE;
+	}
+	if (mode == SSTATE_MODE_SAVE) {
+		if (sdl_save_file(ss_choice, SAVE_FILE_METHOD_STATESAVE))
+			rs_alert(AL_SSSAVE);
+	} else if (sdl_load_file(ss_choice, LOAD_FILE_METHOD_STATELOAD)) {
+		notification_show(NOTIFICATION_KILL, NULL);	/* sz81's "Failed" */
+		rs_alert(AL_SSLOAD);
+	} else {
+		refresh_screen = 1;
+		if (sdl_emulator.paused) toggle_emulator_paused(TRUE);
+	}
+	ikbd_resync();
+	return TRUE;
 }
 
 /***************************************************************************
@@ -2387,6 +2516,8 @@ static void menu_update_checks(void) {
 }
 
 static void menu_do(int item) {
+	/* While the state slots are open the loaded program stays as it is */
+	if (ss_open && (item == M_OPEN || item == M_RESET)) return;
 	switch (item) {
 		case M_ABOUT:
 			ab_open();

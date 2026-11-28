@@ -94,6 +94,19 @@
 #define PU_FSKIP         12
 #define PU_SPEED         23
 
+#define T_SSTATE         7    /* tree */
+#define SS_TITLE         1
+#define SS_SLOT1         2
+#define SS_SLOT2         3
+#define SS_SLOT3         4
+#define SS_SLOT4         5
+#define SS_SLOT5         6
+#define SS_SLOT6         7
+#define SS_SLOT7         8
+#define SS_SLOT8         9
+#define SS_SLOT9         10
+#define SS_CANCEL        11
+
 /* free strings */
 #define FS_APPNAME       0
 #define FS_KB_ZX80       1
@@ -124,5 +137,13 @@
 #define AL_BADVOLUME     26
 #define AL_BADREPEAT     27
 #define AL_SZ81DIALOG    28
+#define FS_SS_SAVE       29
+#define FS_SS_LOAD       30
+#define FS_SS_USED       31
+#define FS_SS_FREE       32
+#define AL_SSEMPTY       33
+#define AL_SSNOPROG      34
+#define AL_SSLOAD        35
+#define AL_SSSAVE        36
 
 #endif

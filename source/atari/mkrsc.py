@@ -328,6 +328,23 @@ def popups_tree():
     ])
 
 
+SS_W = 38
+
+
+def sstate_tree():
+    """State slots (File > Load State / Save State): nine buttons, 3 x 3.
+    The program writes the title and the button texts."""
+    slots = [obj('SS_SLOT%d' % (i + 1), G_BUTTON, EXITBUT, NORMAL,
+                 '%d  empty' % (i + 1), 2 + (i % 3) * 12, 2 + (i // 3) * 2, 10, 1)
+             for i in range(9)]
+    return obj('T_SSTATE', G_BOX, FL3DBAK, NORMAL, 0x00001100, 0, 0, SS_W, 10, [
+        obj('SS_TITLE', G_STRING, FL3DBAK, MX_TITLE, 'Save State', 1, 0, SS_W - 2, (1, 2)),
+    ] + slots + [
+        obj('SS_CANCEL', G_BUTTON, EXITBUT | FLAG11, MX_SC(0), 'Cancel',
+            SS_W - 2 - BUTTON_W, 8, BUTTON_W, 1),
+    ])
+
+
 # ---------------------------------------------------------------- free strings
 
 # The About window's lines: FS_AB_LINE0 and 1 are followed by the version
@@ -362,11 +379,19 @@ FREE_STRINGS = [
     ('AL_BADVOLUME', '[1][The volume goes from 0 to 128.][  OK  ]'),
     ('AL_BADREPEAT', '[1][Key repeat delay and interval|go from 80 to 520 ms.][  OK  ]'),
     ('AL_SZ81DIALOG', "[1][Please close sz81's own|dialog first.][  OK  ]"),
+    ('FS_SS_SAVE', 'Save State'),
+    ('FS_SS_LOAD', 'Load State'),
+    ('FS_SS_USED', 'saved'),
+    ('FS_SS_FREE', 'empty'),
+    ('AL_SSEMPTY', '[1][This slot is empty.][  OK  ]'),
+    ('AL_SSNOPROG', '[1][Load or save a program first,|a state belongs to a program.][  OK  ]'),
+    ('AL_SSLOAD', '[3][The state could not be loaded.][  OK  ]'),
+    ('AL_SSSAVE', '[3][The state could not be saved.][  OK  ]'),
 ]
 
 TREES = [menu_tree(), settings_tree(),
          hardware_tree(), sound_tree(), gui_tree(), joystick_tree(),
-         popups_tree()]
+         popups_tree(), sstate_tree()]
 
 
 # ---------------------------------------------------------------- writer

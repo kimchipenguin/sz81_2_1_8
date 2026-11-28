@@ -2780,6 +2780,11 @@ void manage_sstate_input(void) {
 void toggle_sstate_state(int mode) {
 	struct Notification notification;
 
+#ifdef PLATFORM_ATARI
+	/* With the GEM menu: a window dialog (atari.c) */
+	if (atari_sstate_dialog(mode)) return;
+#endif
+
 	if (get_active_component() == COMP_SSTATE ||
 		get_active_component() == COMP_VKEYB ||
 		get_active_component() == COMP_CTB ||
