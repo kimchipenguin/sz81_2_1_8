@@ -19,6 +19,14 @@
 #define MAX_CTRL_REMAPS 64
 #define MAX_JOY_AXES 20
 
+/* Cursor (virtual) device control IDs */
+#define CURSOR_REMAP 32762
+#define CURSOR_N 32763
+#define CURSOR_S 32764
+#define CURSOR_W 32765
+#define CURSOR_E 32766
+#define CURSOR_HIT 32767
+
 #define DEVICE_KEYBOARD 1
 #define DEVICE_JOYSTICK 2
 #define DEVICE_CURSOR 3

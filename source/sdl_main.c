@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <SDL/SDL_main.h>
 #include "sdl.h"
+#include "emu.h"
 #include "common.h"
 #include "sound.h"
 #include "z80.h"
@@ -656,8 +657,6 @@ void update_scrn(void) {
 /* read keyboard and update keyports[] */
 
 void check_events(void) {
-	int b, y;
-
 	#ifdef PLATFORM_ATARI
 		/* Key events from the IKBD and the menu bar in a GEM window */
 		atari_poll();
@@ -665,78 +664,7 @@ void check_events(void) {
 
 	keyboard_update();
 
-	/* ugly, but there's no pleasant way to do this */
-	if (sdl_emulator.state && !sdl_emulator.paused) {
-		for (y = 0; y < 8; y++) {	/* 8 half-rows */
-			b = 0;					/* we set bits in b as appropriate */
-			switch (y) {			/* below comments given in order b1->b5 */
-				/* left-hand side */
-				case 0:	/* sft,z,x,c,v */
-					if (keyboard_buffer[SDLK_LSHIFT] ||
-						keyboard_buffer[SDLK_RSHIFT] ||
-						keyboard_buffer[SDLK_LCTRL] ||
-						keyboard_buffer[SDLK_RCTRL])
-						b |= 1;
-					if (keyboard_buffer[SDLK_z]) b |= 2;
-					if (keyboard_buffer[SDLK_x]) b |= 4;
-					if (keyboard_buffer[SDLK_c]) b |= 8;
-					if (keyboard_buffer[SDLK_v]) b |= 16;
-					break;
-				case 1:	/* a,s,d,f,g */
-					if (keyboard_buffer[SDLK_a]) b |= 1;
-					if (keyboard_buffer[SDLK_s]) b |= 2;
-					if (keyboard_buffer[SDLK_d]) b |= 4;
-					if (keyboard_buffer[SDLK_f]) b |= 8;
-					if (keyboard_buffer[SDLK_g]) b |= 16;
-					break;
-				case 2:	/* q,w,e,r,t */
-					if (keyboard_buffer[SDLK_q]) b |= 1;
-					if (keyboard_buffer[SDLK_w]) b |= 2;
-					if (keyboard_buffer[SDLK_e]) b |= 4;
-					if (keyboard_buffer[SDLK_r]) b |= 8;
-					if (keyboard_buffer[SDLK_t]) b |= 16;
-					break;
-				case 3:	/* 1,2,3,4,5 */
-					if (keyboard_buffer[SDLK_1]) b |= 1;
-					if (keyboard_buffer[SDLK_2]) b |= 2;
-					if (keyboard_buffer[SDLK_3]) b |= 4;
-					if (keyboard_buffer[SDLK_4]) b |= 8;
-					if (keyboard_buffer[SDLK_5]) b |= 16;
-					break;
-				/* right-hand side */
-				case 4:	/* 0,9,8,7,6 */
-					if (keyboard_buffer[SDLK_0]) b |= 1;
-					if (keyboard_buffer[SDLK_9]) b |= 2;
-					if (keyboard_buffer[SDLK_8]) b |= 4;
-					if (keyboard_buffer[SDLK_7]) b |= 8;
-					if (keyboard_buffer[SDLK_6]) b |= 16;
-					break;
-				case 5:	/* p,o,i,u,y */
-					if (keyboard_buffer[SDLK_p]) b |= 1;
-					if (keyboard_buffer[SDLK_o]) b |= 2;
-					if (keyboard_buffer[SDLK_i]) b |= 4;
-					if (keyboard_buffer[SDLK_u]) b |= 8;
-					if (keyboard_buffer[SDLK_y]) b |= 16;
-					break;
-				case 6:	/* ent,l,k,j,h */
-					if (keyboard_buffer[SDLK_RETURN]) b |= 1;
-					if (keyboard_buffer[SDLK_l]) b |= 2;
-					if (keyboard_buffer[SDLK_k]) b |= 4;
-					if (keyboard_buffer[SDLK_j]) b |= 8;
-					if (keyboard_buffer[SDLK_h]) b |= 16;
-					break;
-				case 7:	/* spc,dot,m,n,b */
-					if (keyboard_buffer[SDLK_SPACE]) b |= 1;
-					if (keyboard_buffer[SDLK_PERIOD]) b |= 2;
-					if (keyboard_buffer[SDLK_m]) b |= 4;
-					if (keyboard_buffer[SDLK_n]) b |= 8;
-					if (keyboard_buffer[SDLK_b]) b |= 16;
-					break;
-			}
-			/* some things need top bits to be 1 */
-			keyports[y] = ((b ^ 31) | 0xe0);
-		}
-	}
+	emu_matrix_update();
 }
 
 /***************************************************************************

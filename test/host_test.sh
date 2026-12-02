@@ -8,7 +8,8 @@ set -u
 T=${0:A:h}; R=$T/..; S=$R/source; B=$T/build
 mkdir -p $B/obj
 SOURCES=(sdl_main common sound z80 loadp sdl_engine sdl_hotspots sdl_input
-	sdl_loadsave sdl_resources sdl_sound sdl_video fastvideo)
+	sdl_loadsave sdl_resources sdl_sound sdl_video fastvideo
+	emu_config emu_control emu_keys)
 F=(-O1 -w -fcommon -D_GNU_SOURCE=1 "-DVERSION=\"$(<$S/VERSION)\"" -DENABLE_EMULATION_SPEED_ADJUST
 	-DPLATFORM_ATARI '-DPACKAGE_DATA_DIR="data"' -DOSS_SOUND_SUPPORT -DLOAD_AND_SAVE
 	-I$S -I/opt/homebrew/include)
