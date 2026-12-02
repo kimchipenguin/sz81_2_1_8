@@ -1,0 +1,21 @@
+poll 200 picture 9f4cd53a8dd246a9 surface d159e111afcb7653 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 200 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 286 picture 69cef96d1ec276dd surface a46de93130d58ec3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 286 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 372 picture 5a99c04fc115959d surface 76206bda5358a2c3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 372 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 458 picture 365dffef2063139d surface 681b4c05143458c3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 458 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 544 picture b5086ff5f47f846d surface e90cd6a5d12db043 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 544 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 630 picture 4fb3c3cbf7ef8ca9 surface 1bcc5eba98c4a003 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 630 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 716 picture bc0429715aed13f1 surface d388009078e51c03 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 716 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 802 picture 9d0c00d8758b7c91 surface ad2a873b371d8003 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 802 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 888 picture 40a59478b34bb42d surface 88bc5f1d22035483 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 888 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 1688 picture 58e7d961bb7e5be3 surface 04413a8e3bd78c93 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 1688 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+file local/sz81rc f9f12cdb8770dae23227107daeb0b2d8

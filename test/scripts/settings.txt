@@ -1,0 +1,36 @@
+# settings changes, most of which reset the machine
+100 check
+110 set model 1
+250 check
+260 set model 2
+400 check
+410 set model 0
+550 check
+560 set ram 1
+700 check
+710 set ram 56
+850 check
+860 set ram 16
+900 set wrx 0
+950 load tetrishr.p
+1200 key space down
+1208 key space up
+1400 check
+1410 set wrx 1
+1450 load tetrishr.p
+1700 key space down
+1708 key space up
+1900 check
+1910 set chrgen 2
+2060 check
+2070 set chrgen 3
+2220 check
+2230 set m1not 1
+2380 check
+2390 set invert 1
+2430 check
+2440 set frameskip 3
+2540 check
+2550 reset
+2700 check
+2710 quit

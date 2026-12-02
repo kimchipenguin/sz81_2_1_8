@@ -1,0 +1,21 @@
+poll 250 picture 1596ce3232821553 surface 093ebd1dc0488c53 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 250 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+savestate 0 -> 0
+poll 401 picture 5a99c04fc115959d surface 76206bda5358a2c3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 401 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 700 picture f8e77a528ada4c81 surface 03fe516a1f8c1d03 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 700 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+loadstate 0 -> 0
+poll 711 picture 1d83d022bb00b60e surface 2912ee565deffd63 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 711 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 760 picture 8aafdc8f7171479d surface d01a40581781e0c3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 760 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 900 picture 75fb5541c27706fd surface 953c21e7c6732243 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 900 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+savestate 3 -> 0
+loadstate 8 -> 1
+poll 930 picture d59d41918bc1175d surface 1e10c52d8c0a42a3 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 930 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+file local/savsta/t/tetris.p/savsta1.ssp 79d72035aa16241ed5c0e9acbe83da91
+file local/savsta/t/tetris.p/savsta4.ssp 31a2f817710fb2365663d3c45270bd34
+file local/sz81rc f9f12cdb8770dae23227107daeb0b2d8

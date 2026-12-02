@@ -1,0 +1,9 @@
+poll 150 picture 21635afb3fb91131 surface d381512b6ce50b73 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 150 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 314 picture 0eb11fc8af0a4583 surface 6715eceabf074383 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 314 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 412 picture 21635afb3fb91131 surface d381512b6ce50b73 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 412 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 486 picture 10f3fe7570a45d29 surface 8392a31b94afac73 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 486 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+file local/sz81rc f9f12cdb8770dae23227107daeb0b2d8

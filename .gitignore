@@ -62,3 +62,4 @@ source/atari/sdl-install/
 source/atari/usound/
 local/
 dist/
+test/build/

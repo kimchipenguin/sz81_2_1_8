@@ -1,0 +1,15 @@
+# AY: ZON X then Quicksilva, mono and ACB stereo, volume; then VSYNC
+10 set device 2
+60 load aydemo.p
+1400 check
+1410 set stereo 1
+1500 load aydemo.p
+2800 check
+2810 set volume 64
+2900 check
+2910 set device 1
+3000 load aydemo.p
+3500 check
+3510 set device 3
+3600 check
+3610 quit

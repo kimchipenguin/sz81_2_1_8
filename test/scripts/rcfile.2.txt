@@ -1,0 +1,3 @@
+# ... and read back
+200 check
+210 quit

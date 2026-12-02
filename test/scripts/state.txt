@@ -1,0 +1,18 @@
+# save a state, run on, load it
+60 load tetris.p
+250 check
+260 key space down
+270 key space up
+400 savestate 0
+401 check
+600 key 5 down
+640 key 5 up
+700 check
+710 loadstate 0
+711 check
+760 check
+900 check
+910 savestate 3
+920 loadstate 8
+930 check
+950 quit

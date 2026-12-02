@@ -1,0 +1,35 @@
+# F-keys, volume keys, joystick events, key repeat, the in-window pages
+100 check
+110 key f8 down
+115 key f8 up
+160 check
+170 key minus down
+230 key minus up
+240 check
+250 key equals down
+256 key equals up
+270 check
+300 joy 0 down
+310 joy 0 up
+340 check
+350 key f2 down
+356 key f2 up
+400 check
+410 key escape down
+416 key escape up
+450 check
+460 key f1 down
+466 key f1 up
+500 check
+510 key escape down
+516 key escape up
+560 check
+570 key f4 down
+576 key f4 up
+620 check
+630 key escape down
+636 key escape up
+700 key f12 down
+706 key f12 up
+850 check
+860 quit

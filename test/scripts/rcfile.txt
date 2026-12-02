@@ -1,0 +1,10 @@
+# settings written at the end ...
+50 set model 1
+100 set device 2
+110 set stereo 1
+120 set volume 40
+130 set invert 1
+140 set frameskip 2
+150 set repeat 200
+300 check
+310 quit

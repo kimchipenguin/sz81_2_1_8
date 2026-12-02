@@ -1,0 +1,21 @@
+poll 200 picture 9ed6c9b4a9bba26f surface ef01bd9e48824173 640x480 sound 51ff62a027db8fc4 70100/114560 model 0 ram 16
+poll 200 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 286 picture 36ccce9493af238b surface b3966006ba7a9583 640x480 sound 8307f3582e16eaa8 86946/169600 model 0 ram 16
+poll 286 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 372 picture 093c0bf4858a3ca1 surface 7ac4b475cb7ec433 640x480 sound 23bee3e7e2534aa8 86946/224640 model 0 ram 16
+poll 372 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 458 picture 9105b6ae008c8cc7 surface e6de5e2572343303 640x480 sound 5b30d588090faaa8 86946/279680 model 0 ram 16
+poll 458 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 544 picture 9b949e8920d6dba1 surface 25cfad12d72ba843 640x480 sound f2840e5ea24c0aa8 86946/334720 model 0 ram 16
+poll 544 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 630 picture 1ddaad4b00ccc6df surface 0a460e87c2897e73 640x480 sound 2f807c91ae086aa8 86946/389760 model 0 ram 16
+poll 630 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 716 picture 30b13f9d85d11e5d surface 66c461bed7ea2a53 640x480 sound bcefb6472c44caa8 86946/444800 model 0 ram 16
+poll 716 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 802 picture dc73656693e199b9 surface 59e1065d47a94eb3 640x480 sound 12fcf9a51d012aa8 86946/499840 model 0 ram 16
+poll 802 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 888 picture ddb00a450690ff49 surface 1c820f633f210d33 640x480 sound 5f952cd1803d8aa8 86946/554880 model 0 ram 16
+poll 888 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+poll 1688 picture ddb00a450690ff49 surface 1c820f633f210d33 640x480 sound 767f538b463f8aa8 86946/1066880 model 0 ram 16
+poll 1688 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 1 type 2 vsync 0 stereo 0 acb 0 invert 0
+file local/sz81rc 467f8af6d8da31db89ae4e3d7b365fad

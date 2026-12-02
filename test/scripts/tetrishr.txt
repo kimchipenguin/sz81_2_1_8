@@ -1,0 +1,29 @@
+# tetrishr.p
+60 load tetrishr.p
+200 check
+230 key space down
+238 key space up
+286 check
+316 key return down
+324 key return up
+372 check
+402 key 1 down
+410 key 1 up
+458 check
+488 key s down
+496 key s up
+544 check
+574 key 5 down
+582 key 5 up
+630 check
+660 key 8 down
+668 key 8 up
+716 check
+746 key q down
+754 key q up
+802 check
+832 key 0 down
+840 key 0 up
+888 check
+1688 check
+1698 quit

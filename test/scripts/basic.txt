@@ -1,0 +1,34 @@
+# ZX81 BASIC typed on the keyboard
+150 check
+160 key 1 down
+166 key 1 up
+174 key 0 down
+180 key 0 up
+188 key p down
+194 key p up
+202 key 1 down
+208 key 1 up
+216 key return down
+222 key return up
+230 key 2 down
+236 key 2 up
+244 key 0 down
+250 key 0 up
+258 key g down
+264 key g up
+272 key 1 down
+278 key 1 up
+286 key 0 down
+292 key 0 up
+300 key return down
+306 key return up
+314 check
+324 key r down
+330 key r up
+338 key return down
+344 key return up
+412 check
+432 key space down
+438 key space up
+486 check
+496 quit
