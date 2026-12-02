@@ -25,3 +25,8 @@ and speed. The surface hashes depend on the Mac's SDL, so golden/ belongs
 to this machine.
 
 run_fv_test.sh   fastvideo.c against the old conversion (run by host_test.sh)
+unit_test.c      the BMP loader against SDL's, the PNG writer, the sound
+                 buffer and sample formats (run by host_test.sh)
+
+atari_sound.c (the DMA hardware) is not covered here; it was checked with a
+tone program in Hatari on Falcon, STE (TOS 1.62) and TT (TOS 3.06).

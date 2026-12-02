@@ -9,7 +9,7 @@ T=${0:A:h}; R=$T/..; S=$R/source; B=$T/build
 mkdir -p $B/obj
 SOURCES=(sdl_main common sound z80 loadp sdl_engine sdl_hotspots sdl_input
 	sdl_loadsave sdl_resources sdl_sound sdl_video fastvideo
-	emu_config emu_control emu_keys)
+	emu_config emu_control emu_keys pic pngmono emu_sound)
 F=(-O1 -w -fcommon -D_GNU_SOURCE=1 "-DVERSION=\"$(<$S/VERSION)\"" -DENABLE_EMULATION_SPEED_ADJUST
 	-DPLATFORM_ATARI '-DPACKAGE_DATA_DIR="data"' -DOSS_SOUND_SUPPORT -DLOAD_AND_SAVE
 	-I$S -I/opt/homebrew/include)
@@ -19,11 +19,13 @@ for f in $SOURCES; do
 	objs+=($B/obj/$f.o)
 done
 cc $F -c $T/host.c -o $B/obj/host.o || exit 1
-cc $objs $B/obj/host.o -L/opt/homebrew/lib -lSDL -o $B/sz81host 2>&1 | grep -v "^ld: warning"
+cc $objs $B/obj/host.o -L/opt/homebrew/lib -lSDL -lz -o $B/sz81host 2>&1 | grep -v "^ld: warning"
 [[ -x $B/sz81host ]] || exit 1
 
 # The picture drawing alone, against the old conversion
 $T/run_fv_test.sh || exit 1
+# The BMP loader against SDL's, the PNG writer, the frame timer
+cc -O1 -w -fcommon -DOSS_SOUND_SUPPORT -DPLATFORM_ATARI -I$S -I/opt/homebrew/include $T/unit_test.c $S/pic.c $S/pngmono.c $S/emu_sound.c -L/opt/homebrew/lib -lSDL -lz -o $B/unit && (cd $R && $B/unit $B) || exit 1
 
 # One run in a fresh folder; "name.2.txt" continues in the folder of
 # "name.txt" (it sees the settings and states that one wrote)

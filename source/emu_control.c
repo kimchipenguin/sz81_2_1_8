@@ -392,6 +392,31 @@ int emulator_hold(int *condition) {
 }
 
 /***************************************************************************
+ * Timer Poll                                                              *
+ ***************************************************************************/
+/* Without an alarm of SDL's: the front end calls this while it waits, and
+ * emulator_timer() gets the 10ms intervals that have passed */
+
+void emu_timer_poll(unsigned long ms) {
+	static unsigned long last;
+	static int started;
+	int n;
+
+	if (!started) {
+		started = TRUE;
+		last = ms;
+	}
+	for (n = 0; ms - last >= 10; n++) {
+		if (n == 10) {		/* far behind: drop the rest */
+			last = ms;
+			break;
+		}
+		last += 10;
+		emulator_timer(10, NULL);
+	}
+}
+
+/***************************************************************************
  * Emulator Exit                                                           *
  ***************************************************************************/
 /* The settings are saved without asking, by emu_cleanup() */

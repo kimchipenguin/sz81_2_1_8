@@ -20,6 +20,7 @@
 #include "common.h"
 #ifdef PLATFORM_ATARI
 #include "fastvideo.h"
+#include "pngmono.h"
 extern unsigned char *const scrnbmp;	/* z80.c */
 #endif
 /* Defines */
@@ -1912,7 +1913,12 @@ void save_screenshot(void) {
 	strcat(fullpath, filename);
 
 	#ifdef PLATFORM_ATARI
-	if (atari_save_png(video.screen, fullpath) < 0) {
+	/* Black and white from the ZX picture itself; Chroma still from the
+	 * drawn surface */
+	if ((chromamode ? atari_save_png(video.screen, fullpath) :
+		png_save_mono(fullpath, scrnbmp, disp.width, disp.height, disp.stride_byte,
+			video.scale, sdl_emulator.invert ? colours.emu_bg : colours.emu_fg,
+			sdl_emulator.invert ? colours.emu_fg : colours.emu_bg)) < 0) {
 	#else
 	if (SDL_SaveBMP(video.screen, fullpath) < 0) {
 	#endif

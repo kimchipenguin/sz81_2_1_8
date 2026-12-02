@@ -7,6 +7,8 @@
 void emu_defaults(void);
 void emu_settings_monitor(void);
 void emu_cleanup(void);
+/* The frame timer: ms is any steadily running millisecond count */
+void emu_timer_poll(unsigned long ms);
 
 /* emu_keys.c */
 void emu_remaps_init(int have_joystick, const char *joystick_name);

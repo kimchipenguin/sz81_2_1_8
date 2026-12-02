@@ -39,6 +39,9 @@
 #include "atari/cftabs.h"
 #include "atari/colsel.h"
 #include "atari/aesfix.h"
+#include "pic.h"
+#include "emu.h"
+#include "emu_sound.h"
 
 /* Version of the Atari port, shown in the About window */
 #define ATARI_VERSION "0.9.3"
@@ -83,6 +86,8 @@ int atari_aes_available(void) {
 static int rsc_loaded;
 
 /* On exit: returns free string i of the resource file */
+static unsigned long atari_ticks(void);
+
 static char *rs(int i) {
 	char **p = NULL;
 
@@ -92,6 +97,7 @@ static char *rs(int i) {
 }
 
 static int rs_alert(int i) {
+	atari_sound_hush();		/* nothing polls while it is up */
 	return form_alert(1, rs(i));
 }
 
@@ -597,6 +603,15 @@ static void button_hook(short x, short y, short state, short kstate, short click
 	hook_click = TRUE;
 }
 
+/* Milliseconds from the 200 Hz system timer */
+static long read_hz200(void) {
+	return *(volatile long *)0x4ba;
+}
+
+static unsigned long atari_ticks(void) {
+	return (unsigned long)Supexec(read_hz200) * 5;
+}
+
 /* The idle time of a frame (frame_pause(), the emulator waits for the next
  * frame) is spent in evnt_multi() with MU_BUTTON, as the CHIP-8 emulator
  * does: XaAES gives a click to a program that waits for it, so a short
@@ -610,6 +625,8 @@ void atari_idle(int ms) {
 
 	if (!idle_aes) {
 		SDL_Delay(ms);
+		emu_timer_poll(atari_ticks());
+		atari_sound_poll();
 		return;
 	}
 	graf_mkstate(&mx, &my, &mb, &ks);
@@ -617,7 +634,9 @@ void atari_idle(int ms) {
 	if (evnt_multi(flags, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg,
 			ms, &mx, &my, &mb, &ks, &kc, &br) & MU_BUTTON)
 		button_hook(mx, my, mb, ks, br);
-	SDL_Delay(1);
+	SDL_Delay(1);			/* SDL's background tasks */
+	emu_timer_poll(atari_ticks());
+	atari_sound_poll();
 }
 
 static void mouse_poll(void) {
@@ -648,7 +667,7 @@ static void kb_free(void) {
 	kb_machine = -1;
 }
 
-static int kb_nearest_base(const SDL_Color *c) {
+static int kb_nearest_base(const PICRGB *c) {
 	long best = 0x7fffffffL, d;
 	int i, found = 0;
 
@@ -667,8 +686,8 @@ static int kb_nearest_base(const SDL_Color *c) {
 /* On exit: returns TRUE if the current machine's picture is loaded */
 static int kb_load(void) {
 	char filename[256];
-	SDL_Surface *bmp;
-	SDL_Palette *pal;
+	PIC pic;
+	const PICRGB *pal;
 	short slot[256], base_of[256], rgb[3];
 	long used[256], face_count[KB_NBASE];
 	int i, x, y, s, face, base, pen, on_key;
@@ -680,27 +699,22 @@ static int kb_load(void) {
 	strcpy(filename, PACKAGE_DATA_DIR);
 	strcatdelimiter(filename);
 	strcat(filename, KB_PICTURE() == KB_ZX80 ? "kbzx80.bmp" : "kbzx81.bmp");
-	if ((bmp = SDL_LoadBMP(filename)) == NULL) return FALSE;
-	pal = bmp->format->palette;
-	if (bmp->format->BitsPerPixel != 8 || pal == NULL) {
-		SDL_FreeSurface(bmp);
-		return FALSE;
-	}
-	kb_w = bmp->w;
-	kb_h = bmp->h;
+	if (pic_load_bmp8(filename, &pic)) return FALSE;
+	pal = pic.colors;
+	kb_w = pic.w;
+	kb_h = pic.h;
 	kb_words = (kb_w + 15) / 16;
 
-	SDL_LockSurface(bmp);
 	memset(used, 0, sizeof(used));
 	for (y = 0; y < kb_h; y++) {
-		row = (Uint8 *)bmp->pixels + y * bmp->pitch;
+		row = pic.pixels + (long)y * pic.w;
 		for (x = 0; x < kb_w; x++) used[row[x]]++;
 	}
 
 	/* The key face colour is the most used one after black */
 	memset(face_count, 0, sizeof(face_count));
-	for (i = 0; i < 256 && i < pal->ncolors; i++)
-		face_count[kb_nearest_base(&pal->colors[i])] += used[i];
+	for (i = 0; i < 256 && i < pic.ncolors; i++)
+		face_count[kb_nearest_base(&pal[i])] += used[i];
 	face = 1;
 	for (i = 1; i < KB_NBASE; i++)
 		if (face_count[i] > face_count[face]) face = i;
@@ -708,10 +722,10 @@ static int kb_load(void) {
 	/* Give every used colour a mask; black is the background fill */
 	for (i = 0; i < 256; i++) {
 		slot[i] = -1;
-		if (!used[i] || i >= pal->ncolors) continue;
-		base = base_of[i] = kb_nearest_base(&pal->colors[i]);
+		if (!used[i] || i >= pic.ncolors) continue;
+		base = base_of[i] = kb_nearest_base(&pal[i]);
 		if (vdi_planes > 8) {
-			if (!pal->colors[i].r && !pal->colors[i].g && !pal->colors[i].b) continue;
+			if (!pal[i].r && !pal[i].g && !pal[i].b) continue;
 			pen = 16 + kb_npens;
 		} else if (vdi_planes == 1) {
 			if (base == 0) continue;
@@ -730,9 +744,9 @@ static int kb_load(void) {
 			kb_slot_base[s] = base;
 			kb_npens++;
 			if (vdi_planes > 8) {
-				rgb[0] = pal->colors[i].r * 1000L / 255;
-				rgb[1] = pal->colors[i].g * 1000L / 255;
-				rgb[2] = pal->colors[i].b * 1000L / 255;
+				rgb[0] = pal[i].r * 1000L / 255;
+				rgb[1] = pal[i].g * 1000L / 255;
+				rgb[2] = pal[i].b * 1000L / 255;
 				vs_color(vdi_handle, pen, rgb);
 			}
 		}
@@ -740,7 +754,7 @@ static int kb_load(void) {
 	}
 
 	for (y = 0; y < kb_h; y++) {
-		row = (Uint8 *)bmp->pixels + y * bmp->pitch;
+		row = pic.pixels + (long)y * pic.w;
 		on_key = FALSE;
 		for (x = 0; x < kb_w; x++) {
 			if ((s = slot[row[x]]) < 0) {
@@ -763,7 +777,7 @@ static int kb_load(void) {
 
 		memset(count, 0, sizeof(count));
 		for (y = k[1]; y < k[1] + k[3] && y < kb_h; y++) {
-			row = (Uint8 *)bmp->pixels + y * bmp->pitch;
+			row = pic.pixels + (long)y * pic.w;
 			for (x = k[0]; x < k[0] + k[2] && x < kb_w; x++)
 				if (slot[row[x]] >= 0) count[base_of[row[x]]]++;
 		}
@@ -789,8 +803,7 @@ static int kb_load(void) {
 	} else {
 		kb_lit_pen = KB_PICTURE() == KB_ZX80 ? G_LBLUE : G_YELLOW;
 	}
-	SDL_UnlockSurface(bmp);
-	SDL_FreeSurface(bmp);
+	pic_free(&pic);
 
 	kb_machine = KB_PICTURE();
 	strncpy(kb_title, rs(kb_machine == KB_ZX80 ? FS_KB_ZX80 : FS_KB_ZX81), sizeof(kb_title) - 1);
@@ -1053,7 +1066,7 @@ static void kb_poll(void) {
 	int i, lit;
 
 	if (kb_handle < 0 || kb_machine < 0) return;
-	now = SDL_GetTicks();
+	now = atari_ticks();
 
 	mx = mouse_x;
 	my = mouse_y;
@@ -1211,9 +1224,9 @@ static int ab_slot(short pen) {
 /* On exit: returns TRUE if the photo is loaded */
 static int ab_load(void) {
 	char filename[256];
-	SDL_Surface *bmp;
-	SDL_Palette *pal;
-	SDL_Color *c;
+	PIC pic;
+	const PICRGB *pal;
+	const PICRGB *c;
 	short slot[256], rgb[3], npens, pr[16], pg[16], pb[16];
 	int *err, *cur, *nxt, *tmp;
 	int i, x, y, s, r, g, b, best, p;
@@ -1224,23 +1237,18 @@ static int ab_load(void) {
 	strcpy(filename, PACKAGE_DATA_DIR);
 	strcatdelimiter(filename);
 	strcat(filename, "zx81.bmp");
-	if ((bmp = SDL_LoadBMP(filename)) == NULL) return FALSE;
-	pal = bmp->format->palette;
-	if (bmp->format->BitsPerPixel != 8 || pal == NULL) {
-		SDL_FreeSurface(bmp);
-		return FALSE;
-	}
-	ab_w = bmp->w;
-	ab_h = bmp->h;
+	if (pic_load_bmp8(filename, &pic)) return FALSE;
+	pal = pic.colors;
+	ab_w = pic.w;
+	ab_h = pic.h;
 	ab_words = (ab_w + 15) / 16;
-	SDL_LockSurface(bmp);
 
 	if (vdi_planes > 8) {
 		/* Every colour its own pen */
 		for (i = 0; i < 256; i++) {
 			slot[i] = -1;
-			if (i >= pal->ncolors) continue;
-			c = &pal->colors[i];
+			if (i >= pic.ncolors) continue;
+			c = &pal[i];
 			if (AB_WHITE(c->r, c->g, c->b)) continue;
 			if ((s = ab_slot(AB_PEN0 + ab_npens)) < 0) continue;
 			rgb[0] = c->r * 1000L / 255;
@@ -1250,7 +1258,7 @@ static int ab_load(void) {
 			slot[i] = s;
 		}
 		for (y = 0; y < ab_h; y++) {
-			row = (Uint8 *)bmp->pixels + y * bmp->pitch;
+			row = pic.pixels + (long)y * pic.w;
 			for (x = 0; x < ab_w; x++)
 				if ((s = slot[row[x]]) >= 0)
 					ab_mask[s][y * ab_words + (x >> 4)] |= 0x8000 >> (x & 15);
@@ -1266,17 +1274,16 @@ static int ab_load(void) {
 		}
 		err = calloc((ab_w + 2) * 6L, sizeof(int));
 		if (err == NULL) {
-			SDL_UnlockSurface(bmp);
-			SDL_FreeSurface(bmp);
+			pic_free(&pic);
 			return FALSE;
 		}
 		cur = err;
 		nxt = err + (ab_w + 2) * 3;
 		for (y = 0; y < ab_h; y++) {
-			row = (Uint8 *)bmp->pixels + y * bmp->pitch;
+			row = pic.pixels + (long)y * pic.w;
 			memset(nxt, 0, (ab_w + 2) * 3 * sizeof(int));
 			for (x = 0; x < ab_w; x++) {
-				c = &pal->colors[row[x] < pal->ncolors ? row[x] : 0];
+				c = &pal[row[x] < pic.ncolors ? row[x] : 0];
 				p = (x + 1) * 3;
 				r = c->r + cur[p] / 16;
 				g = c->g + cur[p + 1] / 16;
@@ -1310,8 +1317,7 @@ static int ab_load(void) {
 		}
 		free(err);
 	}
-	SDL_UnlockSurface(bmp);
-	SDL_FreeSurface(bmp);
+	pic_free(&pic);
 	/* A white photo still counts as loaded */
 	if (!ab_npens) ab_slot(G_WHITE);
 	return TRUE;
@@ -2668,6 +2674,7 @@ void atari_poll(void) {
 			SDL_SetEventFilter(drop_sdl_keys);
 		if (state) js_defaults();
 	}
+	atari_sound_poll();		/* also when a frame leaves no idle time */
 	if (!state) return;
 
 	if (hook_active) ikbd_pump();
@@ -2713,6 +2720,7 @@ char *atari_file_request(const char *title) {
 	 * leave it drawn while the selector paints, smearing stale pixels */
 	wind_update(BEG_UPDATE);
 	graf_mouse(ARROW, NULL);
+	atari_sound_hush();
 	/* fsel_exinput (with a title) arrived with AES 1.3, TOS 1.04 */
 	if (gl_ap_version >= 0x0130)
 		ok = fsel_exinput(path, name, &button, title);
@@ -2844,35 +2852,9 @@ int atari_save_png(SDL_Surface *surface, const char *filename) {
  * at SDL_Init. Look again before opening, so the sound can be chosen again
  * once the other program has quit. */
 
-void atari_audio_probe(void) {
-	char name[16];
-
-	if (!SDL_AudioDriverName(name, sizeof(name))) {
-		SDL_QuitSubSystem(SDL_INIT_AUDIO);
-		SDL_InitSubSystem(SDL_INIT_AUDIO);
-	}
-}
 
 /* When SDL_OpenAudio fails, say why */
 
-void atari_audio_diagnose(void) {
-	char name[16];
-	long lock;
-
-	if (SDL_AudioDriverName(name, sizeof(name))) {
-		fprintf(stderr, "Atari audio: SDL driver %s could not open\n", name);
-		return;
-	}
-	lock = Locksnd();
-	if (lock == 1) {
-		Unlocksnd();
-		fprintf(stderr, "Atari audio: no SDL audio driver, but the XBIOS sound lock is free\n");
-	} else {
-		fprintf(stderr, "Atari audio: no SDL audio driver; Locksnd() = %ld (%s)\n", lock,
-			lock == SNDLOCKED ? "another program is using the sound, "
-			"quit it and choose the sound device again" : "no XBIOS sound");
-	}
-}
 
 /***************************************************************************
  * Palettes                                                                *

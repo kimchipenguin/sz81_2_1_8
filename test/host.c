@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <dirent.h>
+#include <zlib.h>
 #include <SDL/SDL.h>
 #include "sdl.h"
 #include "common.h"
@@ -20,6 +22,7 @@
 #include "z80.h"
 #include "sdl_engine.h"
 #include "atari.h"
+#include "emu_sound.h"
 
 extern int signal_int_flag;
 extern unsigned char *const scrnbmp;
@@ -118,6 +121,60 @@ static void check(void) {
 		sound_vsync, sound_stereo, sound_stereo_acb, sdl_emulator.invert);
 }
 
+static unsigned long be32(const unsigned char *p) {
+	return (unsigned long)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+}
+
+/* The newest screenshot against the surface it was taken of: every pixel */
+static void screenshot_compare(void) {
+	static unsigned char file[1 << 20], comp[1 << 20], raw[1 << 22];
+	char name[300], best[64] = "";
+	unsigned char plte[6] = { 0 };
+	unsigned long n, pos = 8, clen = 0, w = 0, h = 0;
+	uLongf rawlen = sizeof(raw);
+	struct dirent *d;
+	DIR *dir = opendir("local/scnsht");
+	long x, y, bad = 0;
+	FILE *f;
+
+	while (dir && (d = readdir(dir)))
+		if (strstr(d->d_name, ".png") && strcmp(d->d_name, best) > 0)
+			snprintf(best, sizeof(best), "%s", d->d_name);
+	if (dir) closedir(dir);
+	snprintf(name, sizeof(name), "local/scnsht/%s", best);
+	if (!best[0] || !(f = fopen(name, "rb"))) { printf("poll %ld screenshot missing\n", polls); return; }
+	n = fread(file, 1, sizeof(file), f);
+	fclose(f);
+	while (pos + 12 <= n) {
+		unsigned long len = be32(file + pos);
+		const unsigned char *data = file + pos + 8;
+
+		if (!memcmp(file + pos + 4, "IHDR", 4)) {
+			w = be32(data); h = be32(data + 4);
+			if (data[8] != 1 || data[9] != 3) w = 0;
+		} else if (!memcmp(file + pos + 4, "PLTE", 4)) memcpy(plte, data, 6);
+		else if (!memcmp(file + pos + 4, "IDAT", 4)) { memcpy(comp + clen, data, len); clen += len; }
+		if (be32(data + len) != crc32(0, file + pos + 4, len + 4)) bad++;
+		pos += len + 12;
+	}
+	if (!w || uncompress(raw, &rawlen, comp, clen) != Z_OK || rawlen != h * (1 + (w + 7) / 8) ||
+		(long)w != video.screen->w || (long)h > video.screen->h) {
+		printf("poll %ld screenshot %s unreadable or %lux%lu\n", polls, best, w, h);
+		return;
+	}
+	for (y = 0; y < (long)h; y++)
+		for (x = 0; x < (long)w; x++) {
+			int bit = (raw[y * (1 + (w + 7) / 8) + 1 + x / 8] >> (7 - x % 8)) & 1;
+			unsigned char *px = (unsigned char *)video.screen->pixels + y * video.screen->pitch +
+				x * video.screen->format->BytesPerPixel;
+			Uint32 v = video.screen->format->BytesPerPixel == 2 ? *(Uint16 *)px : *(Uint32 *)px;
+			Uint32 want = SDL_MapRGB(video.screen->format, plte[bit * 3], plte[bit * 3 + 1], plte[bit * 3 + 2]);
+
+			if (v != want) bad++;
+		}
+	printf("poll %ld screenshot %s %lux%lu differing pixels %ld\n", polls, best, w, h, bad);
+}
+
 static void run_command(const char *line) {
 	char cmd[32] = "", a[128] = "", b[32] = "";
 	int n = sscanf(line, "%31s %127s %31s", cmd, a, b);
@@ -161,6 +218,9 @@ static void run_command(const char *line) {
 		else if (!strcmp(a, "repeat")) sdl_key_repeat.delay = v;
 		else { fprintf(stderr, "host: unknown setting %s\n", a); exit(2); }
 		rcfile.rewrite = TRUE;
+	} else if (!strcmp(cmd, "screenshot")) {
+		save_screenshot();
+		screenshot_compare();
 	} else if (!strcmp(cmd, "reset")) {
 		emulator_reset();
 	} else if (!strcmp(cmd, "quit")) {
@@ -196,8 +256,8 @@ void atari_poll(void) {
 
 void atari_idle(int ms) { (void)ms; signal_int_flag = 1; }
 int atari_save_png(SDL_Surface *surface, const char *filename) { (void)surface; (void)filename; return 0; }
-void atari_audio_probe(void) { }
-void atari_audio_diagnose(void) { }
+void atari_sound_poll(void) { }
+void atari_sound_hush(void) { }
 void atari_palette_load(const char *program) { (void)program; }
 void atari_gem_exit(void) { }
 int atari_sstate_dialog(int mode) { (void)mode; return 0; }

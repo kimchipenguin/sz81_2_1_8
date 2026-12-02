@@ -1,0 +1,10 @@
+# screenshots: the written PNG against the drawn surface, also inverted
+150 check
+160 screenshot
+170 set invert 1
+200 screenshot
+210 load tetris.p
+400 screenshot
+410 set model 1
+560 screenshot
+570 quit

@@ -1,0 +1,11 @@
+poll 150 picture 21635afb3fb91131 surface d381512b6ce50b73 640x480 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 150 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 160 screenshot scnsht0001.png 640x480 differing pixels 0
+poll 200 screenshot scnsht0002.png 640x480 differing pixels 0
+poll 400 screenshot scnsht0003.png 640x480 differing pixels 0
+poll 560 screenshot scnsht0004.png 640x480 differing pixels 0
+file local/scnsht/scnsht0001.png 05e1a86bfdf701910bda3d6de7de3bab
+file local/scnsht/scnsht0002.png 456b7356307d4afa50005fd43abb11cf
+file local/scnsht/scnsht0003.png 5b533e2233c6d4228b8c9a01f1dfef92
+file local/scnsht/scnsht0004.png 61de87d53aa3d96f5795d5b770db8605
+file local/sz81rc 46dbfe97f036abf0b20a80af8b6de02d

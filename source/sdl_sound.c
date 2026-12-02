@@ -19,6 +19,7 @@
 
 /* Includes */
 #include "sdl_engine.h"
+#include "emu_sound.h"
 
 /* Defines */
 
@@ -55,9 +56,6 @@ int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
 	desired.userdata = NULL;
 
 	#ifdef PLATFORM_ATARI
-		/* SDL looks for an audio driver only once; another program may
-		 * have given the sound up since */
-		atari_audio_probe();
 		/* The Falcon plays only signed samples at its own rates, which
 		 * sz81 cannot produce: have SDL convert from what was asked */
 		hardware = NULL;
@@ -66,9 +64,6 @@ int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
 	/* Open the audio device */
 	if (SDL_OpenAudio(&desired, hardware) < 0 ) {
 		fprintf(stderr, "%s: Couldn't open audio: %s\n", __func__, SDL_GetError());
-		#ifdef PLATFORM_ATARI
-			atari_audio_diagnose();
-		#endif
 		return TRUE;
 	}
 
@@ -134,38 +129,13 @@ void sdl_sound_callback(void *userdata, Uint8 *stream, int len) {
 		*(stream++) = (rand() % 256) / 8;
 	} */
 
-	/* Keep writing to the stream until it's full or our linear
-	 * buffer's end reaches its start i.e. no more sound data */
-	while (len--) {
-		if (sdl_sound.buffer_start == sdl_sound.buffer_end) break;
-		*(stream++) = sdl_sound.buffer[sdl_sound.buffer_start++];
-		if (sdl_sound.buffer_start >= SOUND_BUFFER_SIZE) sdl_sound.buffer_start = 0;
-	}
+	/* As much as there is; the rest of the stream stays silent */
+	(void)emu_sound_read(stream, len);
 }
 
-/***************************************************************************
- * Sound Frame                                                             *
- ***************************************************************************/
-/* This function receives sound data from the emulator which we store in our
- * linear sound buffer. It is read later by the sound card via the above
- * callback which could be running in another thread and so SDL_LockAudio and
- * SDL_UnlockAudio are used to lockout the callback function to prevent it
- * from interfering with what we're doing here */
-
-void sdl_sound_frame(unsigned char *data, int len) {
-	static int ovfcnt = 0;
-	
-	SDL_LockAudio();
-	while (len--) {
-		sdl_sound.buffer[sdl_sound.buffer_end++] = *(data++);
-		if (sdl_sound.buffer_end >= SOUND_BUFFER_SIZE) sdl_sound.buffer_end = 0;
-		if (sdl_sound.buffer_end == sdl_sound.buffer_start) {
-			sdl_sound.buffer_start++;
-			if (sdl_sound.buffer_start >= SOUND_BUFFER_SIZE) sdl_sound.buffer_start = 0;
-			if (ovfcnt++ < 10) fprintf(stderr, "%s: Sound buffer overflow\n", __func__);
-		}
-	}
-	SDL_UnlockAudio();
+/* sdl_sound_frame(), which fills the buffer, is in emu_sound.c */
+void front_sound_lock(int on) {
+	if (on) SDL_LockAudio(); else SDL_UnlockAudio();
 }
 
 /***************************************************************************

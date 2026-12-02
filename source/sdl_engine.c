@@ -109,7 +109,13 @@ int sdl_init(void) {
 	dialog.text[0] = NULL;
 
 	/* Initialise SDL */
-	if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)) {
+	#ifdef PLATFORM_ATARI
+		/* The sound is our own (atari_sound.c) */
+		#define SZ81_SDL_PARTS (SDL_INIT_TIMER | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)
+	#else
+		#define SZ81_SDL_PARTS (SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)
+	#endif
+	if (SDL_Init(SZ81_SDL_PARTS)) {
 		fprintf(stderr, "%s: Cannot initialise SDL: %s", __func__,
 			SDL_GetError());
 		return TRUE;
@@ -359,18 +365,11 @@ int runtime_options_which(void) {
  * Timer Initialise                                                        *
  ***************************************************************************/
 
-#ifdef PLATFORM_ATARI
-/* The MiNT SDL has no threads, so SDL_AddTimer always fails there;
- * the single SDL_SetTimer alarm is polled from SDL_Delay instead */
-static Uint32 emulator_alarm(Uint32 interval) {
-	return emulator_timer(interval, NULL);
-}
-#endif
 
 void sdl_timer_init(void) {
 	/* Create a 10ms timer */
 	#ifdef PLATFORM_ATARI
-		SDL_SetTimer (10, emulator_alarm);
+		/* No alarm: atari_idle() polls emu_timer_poll() */
 	#else
 		sdl_emulator.timer_id = SDL_AddTimer (10, emulator_timer, NULL);
 	#endif
@@ -408,9 +407,7 @@ void clean_up_before_exit(void) {
 
 	if (load_file_dialog.dirlist) free(load_file_dialog.dirlist);
 
-	#ifdef PLATFORM_ATARI
-		SDL_SetTimer (0, NULL);
-	#else
+	#ifndef PLATFORM_ATARI
 		if (sdl_emulator.timer_id) SDL_RemoveTimer (sdl_emulator.timer_id);
 	#endif
 
