@@ -54,6 +54,16 @@ SOURCES=sdl_main.c common.c sound.c z80.c loadp.c sdl_engine.c sdl_hotspots.c \
 # The GEM modules in atari/: tab cards, colour popup, fixes for old AES
 vpath %.c atari
 OBJDIR=obj-atari_$(subst -,_,$(CPUDIR))
+# NATIVE=1: without SDL (native.c, native_gem.c; native/SDL/SDL.h stands in
+# for the few types the shared sources name)  -> sz81n*.app
+ifeq ($(NATIVE),1)
+TARGET:=$(subst sz81,sz81n,$(TARGET))
+SOURCES=common.c sound.c z80.c loadp.c sdl_loadsave.c emu_config.c \
+	emu_control.c emu_keys.c emu_sound.c atari_sound.c pic.c pngmono.c \
+	atari.c cftabs.c colsel.c aesfix.c native.c native_gem.c
+OBJDIR=obj-native_$(subst -,_,$(CPUDIR))
+SDL_PREFIX:=
+endif
 OBJECTS=$(patsubst %.c, $(OBJDIR)/%.o, $(SOURCES)) $(OBJDIR)/atari_ikbd.o
 VERSION=$(shell cat VERSION)
 
@@ -67,6 +77,11 @@ CFLAGS+=-Iatari/usound
 # atari.c); no BACKDROP gadget for CF-Lib's windows on old AES (aesfix.c)
 LDFLAGS=$(CPU) -Wl,--wrap=mt_appl_init -Wl,--wrap=mt_wind_create_grect
 LIBS=-lSDL -lcflib -lgem -lz -lm
+
+ifeq ($(NATIVE),1)
+CFLAGS:=-Inative -DSZ81_NATIVE $(CFLAGS)
+LIBS=-lcflib -lgem -lz -lm
+endif
 
 ifneq ($(SDL_PREFIX),)
 SDL_DIR=$(SDL_PREFIX)/$(CPUDIR)

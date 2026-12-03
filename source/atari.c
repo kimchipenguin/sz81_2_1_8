@@ -2521,6 +2521,15 @@ static void menu_update_checks(void) {
 	}
 }
 
+static void menu_do(int item);
+
+#ifdef SZ81_NATIVE
+/* F1 and F2, which sz81 otherwise uses for its own keyboard and options */
+void atari_function_key(int sym) {
+	menu_pick = sym == SDLK_F1 ? M_KEYBOARD : M_HARDWARE;
+}
+#endif
+
 static void menu_do(int item) {
 	/* While the state slots are open the loaded program stays as it is */
 	if (ss_open && (item == M_OPEN || item == M_RESET)) return;
@@ -2757,6 +2766,7 @@ char *atari_file_request(const char *title) {
 	return fname;
 }
 
+#ifndef SZ81_NATIVE	/* Chroma screenshots from the SDL surface */
 /***************************************************************************
  * PNG screenshots                                                         *
  ***************************************************************************/
@@ -2842,6 +2852,7 @@ int atari_save_png(SDL_Surface *surface, const char *filename) {
 	if (!ok) remove(filename);
 	return ok ? 0 : -1;
 }
+#endif
 
 /***************************************************************************
  * Audio                                                                   *

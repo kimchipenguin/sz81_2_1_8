@@ -33,6 +33,8 @@ static unsigned char *dma_buf;		/* two halves, in ST RAM */
 static long half_bytes;
 static int half_frames, src_ch, dev_ch, dev_bits, dev_signed, dev_swap;
 static int last_half;			/* the half the DMA was in */
+static long last_fill;			/* and when, in 200 Hz ticks */
+static long half_ticks;			/* how long a half plays */
 static union {
 	unsigned long even;		/* for the conversion's long words */
 	unsigned char bytes[HALF_FRAMES * 2];
@@ -129,14 +131,25 @@ static int playing_half(void) {
 	return pos >= half_bytes && pos <= 2 * half_bytes;
 }
 
+static long hz200_super(void) {
+	return *(volatile long *)0x4ba;
+}
+
+/* Refills the half that is not playing when the DMA has moved on. It may be
+ * in the same half again after a long gap (slow frames: polls many halves
+ * apart), so the time counts too: clearly more than a half's, or a poll just
+ * before the change would overwrite what has not played */
 void atari_sound_poll(void) {
+	long now;
 	int half;
 
 	if (kind == SND_OFF) return;
 	half = playing_half();
-	if (half != last_half) {
-		fill(last_half);
+	now = Supexec(hz200_super);
+	if (half != last_half || now - last_fill > half_ticks + half_ticks / 2 + 1) {
+		fill(1 - half);
 		last_half = half;
+		last_fill = now;
 	}
 }
 
@@ -225,6 +238,8 @@ int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
 		}
 	}
 	last_half = 0;
+	last_fill = Supexec(hz200_super);
+	half_ticks = half_frames * 200L / rate;
 	emu_sound_opened(rate);
 	*stereo = src_ch - 1;
 	*sixteenbit = 0;

@@ -1,0 +1,25 @@
+poll 100 picture 0eb11fc8af0a4583 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 100 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 160 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 160 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 240 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 240 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 270 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 270 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 340 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 340 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+function key 2
+poll 400 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 400 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 450 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 450 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+function key 1
+poll 500 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 500 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 560 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 560 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 620 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 620 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+poll 850 picture 21635afb3fb91131 sound 14650fb0739d0383 0/0 model 0 ram 16
+poll 850 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 0 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+file local/sz81rc 27ddc1974de54aff04800291e5ec670c

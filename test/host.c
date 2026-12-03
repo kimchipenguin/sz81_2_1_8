@@ -23,6 +23,10 @@
 #include "sdl_engine.h"
 #include "atari.h"
 #include "emu_sound.h"
+#ifdef SZ81_NATIVE	/* the native front end: no SDL at all */
+#include "native.h"
+int get_filename_next_highest(char *dir, char *format);
+#endif
 
 extern int signal_int_flag;
 extern unsigned char *const scrnbmp;
@@ -42,6 +46,31 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n) {
 
 Uint32 SDL_GetTicks(void) { return (Uint32)(polls * 20); }
 void SDL_Delay(Uint32 ms) { (void)ms; signal_int_flag = 1; }
+#ifdef SZ81_NATIVE
+/* instead of atari_sound.c: the samples stay as sz81 makes them */
+void front_sound_lock(int on) { (void)on; }
+int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
+	(void)stereo;
+	emu_sound_flush();
+	emu_sound_opened(freq);
+	*sixteenbit = 0;
+	return 0;
+}
+void sdl_sound_end(void) { emu_sound_closed(); }
+/* instead of native_gem.c */
+int nv_init(void) { return 1; }
+void nv_desktop(int *w, int *h) { *w = 1024; *h = 768; }
+int nv_open_window(int width, int height, int scale) { (void)width; (void)height; (void)scale; return 1; }
+void nv_picture(const unsigned char *bmp, int width, int height, int stride,
+	int scale, unsigned long ink, unsigned long paper) {
+	(void)bmp; (void)width; (void)height; (void)stride; (void)scale; (void)ink; (void)paper;
+}
+void nv_title(const char *title) { (void)title; }
+int nv_focus(void) { return 1; }
+void nv_pump(void) { }
+void nv_exit(void) { }
+void atari_function_key(int sym) { printf("function key %d\n", sym == SDLK_F1 ? 1 : 2); }
+#else
 int SDL_SetTimer(Uint32 interval, SDL_TimerCallback callback) {
 	(void)interval; (void)callback;
 	return 0;
@@ -54,6 +83,7 @@ void SDL_PauseAudio(int on) { (void)on; }
 void SDL_LockAudio(void) { }
 void SDL_UnlockAudio(void) { }
 void SDL_CloseAudio(void) { }
+#endif
 
 /* What the audio callback would have played since the last poll */
 static void sound_drain(void) {
@@ -110,10 +140,17 @@ static void check(void) {
 
 	for (y = 0; y < disp.height; y++)
 		pic = fnv(pic, scrnbmp + y * disp.stride_byte, bytes);
+#ifndef SZ81_NATIVE
 	surf = fnv(surf, video.screen->pixels, (size_t)video.screen->pitch * video.screen->h);
+#endif
 	printf("poll %ld picture %016llx surface %016llx %dx%d sound %016llx %ld/%ld model %d ram %d\n",
 		polls, (unsigned long long)pic, (unsigned long long)surf,
-		video.screen->w, video.screen->h, (unsigned long long)sound_hash,
+#ifndef SZ81_NATIVE
+		video.screen->w, video.screen->h,
+#else
+		0, 0,
+#endif
+		(unsigned long long)sound_hash,
 		sound_loud, sound_samples, *sdl_emulator.model, sdl_emulator.ramsize);
 	/* What the settings switched in the core */
 	printf("poll %ld core wrx %d qsudg %d chr128 %d m1not %d lowram %d ay %d type %d vsync %d stereo %d acb %d invert %d\n",
@@ -158,19 +195,34 @@ static void screenshot_compare(void) {
 		pos += len + 12;
 	}
 	if (!w || uncompress(raw, &rawlen, comp, clen) != Z_OK || rawlen != h * (1 + (w + 7) / 8) ||
+#ifndef SZ81_NATIVE
 		(long)w != video.screen->w || (long)h > video.screen->h) {
+#else
+		(long)w != disp.width * video.scale || (long)h != disp.height * video.scale) {
+#endif
 		printf("poll %ld screenshot %s unreadable or %lux%lu\n", polls, best, w, h);
 		return;
 	}
 	for (y = 0; y < (long)h; y++)
 		for (x = 0; x < (long)w; x++) {
 			int bit = (raw[y * (1 + (w + 7) / 8) + 1 + x / 8] >> (7 - x % 8)) & 1;
+#ifdef SZ81_NATIVE
+			/* against the ZX picture itself, and its two colours */
+			long sx = x / video.scale, sy = y / video.scale;
+			int want = (scrnbmp[sy * disp.stride_byte + sx / 8] >> (7 - sx % 8)) & 1;
+			Uint32 ink = sdl_emulator.invert ? colours.emu_bg : colours.emu_fg;
+			Uint32 pap = sdl_emulator.invert ? colours.emu_fg : colours.emu_bg;
+			Uint32 rgb = (Uint32)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
+
+			if (bit != want || rgb != (bit ? ink : pap)) bad++;
+#else
 			unsigned char *px = (unsigned char *)video.screen->pixels + y * video.screen->pitch +
 				x * video.screen->format->BytesPerPixel;
 			Uint32 v = video.screen->format->BytesPerPixel == 2 ? *(Uint16 *)px : *(Uint32 *)px;
 			Uint32 want = SDL_MapRGB(video.screen->format, plte[bit * 3], plte[bit * 3 + 1], plte[bit * 3 + 2]);
 
 			if (v != want) bad++;
+#endif
 		}
 	printf("poll %ld screenshot %s %lux%lu differing pixels %ld\n", polls, best, w, h, bad);
 }
@@ -265,7 +317,12 @@ int atari_sstate_dialog(int mode) { (void)mode; return 0; }
 /* ------------------------------------------------------------------ main */
 
 #undef main
+#ifdef SZ81_NATIVE
+int sz81_main(int argc, char *argv[]);
+#define SDL_main sz81_main
+#else
 int SDL_main(int argc, char *argv[]);
+#endif
 
 int main(int argc, char *argv[]) {
 	static char *args[] = { "sz81", NULL };
