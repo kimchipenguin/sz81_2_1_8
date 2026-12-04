@@ -28,7 +28,7 @@ NF=(-O1 -w -fcommon -D_GNU_SOURCE=1 "-DVERSION=\"$(<$S/VERSION)\"" -DENABLE_EMUL
 	-DLOAD_AND_SAVE -I$S/native -I$S)
 mkdir -p $B/nobj
 nobjs=()
-for f in common sound z80 loadp sdl_loadsave emu_config emu_control emu_keys emu_sound pic pngmono native; do
+for f in common sound z80 loadp sdl_loadsave emu_config emu_control emu_keys emu_sound pic pngmono chroma native; do
 	cc $NF -c $S/$f.c -o $B/nobj/$f.o || exit 1
 	nobjs+=($B/nobj/$f.o)
 done
@@ -38,7 +38,7 @@ cc $nobjs $B/nobj/host.o -lz -o $B/sz81nhost || exit 1
 # The picture drawing alone, against the old conversion
 $T/run_fv_test.sh || exit 1
 # The BMP loader against SDL's, the PNG writer, the frame timer
-cc -O1 -w -fcommon -DOSS_SOUND_SUPPORT -DPLATFORM_ATARI -I$S -I/opt/homebrew/include $T/unit_test.c $S/pic.c $S/pngmono.c $S/emu_sound.c -L/opt/homebrew/lib -lSDL -lz -o $B/unit && (cd $R && $B/unit $B) || exit 1
+cc -O1 -w -fcommon -DOSS_SOUND_SUPPORT -DPLATFORM_ATARI -I$S -I/opt/homebrew/include $T/unit_test.c $S/pic.c $S/pngmono.c $S/emu_sound.c $S/chroma.c -L/opt/homebrew/lib -lSDL -lz -o $B/unit && (cd $R && $B/unit $B) || exit 1
 
 # One run in a fresh folder; "name.2.txt" continues in the folder of
 # "name.txt" (it sees the settings and states that one wrote)

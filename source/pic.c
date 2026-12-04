@@ -23,8 +23,8 @@ int pic_load_bmp8(const char *filename, PIC *p) {
 	unsigned char head[54], quad[4];
 	unsigned long offset, hsize, used;
 	long w, h, y, stride;
-	unsigned char *line = NULL;
-	int i, topdown = 0, ok = 0;
+	unsigned char *line = NULL, *out;
+	int i, bpp, topdown = 0, ok = 0;
 	FILE *f;
 
 	memset(p, 0, sizeof(*p));
@@ -41,10 +41,11 @@ int pic_load_bmp8(const char *filename, PIC *p) {
 		topdown = 1;
 	}
 	used = le32(head + 46);
-	if (hsize < 40 || le16(head + 28) != 8 || le32(head + 30) != 0 ||
+	bpp = le16(head + 28);
+	if (hsize < 40 || (bpp != 8 && bpp != 4) || le32(head + 30) != 0 ||
 		w < 1 || h < 1 || w > 4096 || h > 4096)
 		goto done;
-	p->ncolors = used && used <= 256 ? (int)used : 256;
+	p->ncolors = used && used <= (1UL << bpp) ? (int)used : 1 << bpp;
 	if (fseek(f, 14 + hsize, SEEK_SET)) goto done;
 	for (i = 0; i < p->ncolors; i++) {
 		if (fread(quad, 1, 4, f) != 4) goto done;
@@ -52,7 +53,7 @@ int pic_load_bmp8(const char *filename, PIC *p) {
 		p->colors[i].g = quad[1];
 		p->colors[i].r = quad[2];
 	}
-	stride = (w + 3) & ~3L;
+	stride = ((w * bpp + 31) / 32) * 4;
 	p->w = w;
 	p->h = h;
 	if ((p->pixels = malloc(w * h)) == NULL || (line = malloc(stride)) == NULL ||
@@ -60,7 +61,12 @@ int pic_load_bmp8(const char *filename, PIC *p) {
 		goto done;
 	for (y = 0; y < h; y++) {
 		if (fread(line, 1, stride, f) != (size_t)stride) goto done;
-		memcpy(p->pixels + (topdown ? y : h - 1 - y) * w, line, w);
+		out = p->pixels + (topdown ? y : h - 1 - y) * w;
+		if (bpp == 8)
+			memcpy(out, line, w);
+		else
+			for (i = 0; i < w; i++)
+				out[i] = i & 1 ? line[i / 2] & 15 : line[i / 2] >> 4;
 	}
 	ok = 1;
 done:

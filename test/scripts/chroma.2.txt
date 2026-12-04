@@ -1,0 +1,6 @@
+# the Chroma state in a new run
+100 set ram 56
+400 loadstate 0
+470 check
+480 screenshot
+490 quit

@@ -25,6 +25,7 @@
 #include "emu_sound.h"
 #ifdef SZ81_NATIVE	/* the native front end: no SDL at all */
 #include "native.h"
+#include "chroma.h"
 int get_filename_next_highest(char *dir, char *format);
 #endif
 
@@ -61,13 +62,14 @@ void sdl_sound_end(void) { emu_sound_closed(); }
 int nv_init(void) { return 1; }
 void nv_desktop(int *w, int *h) { *w = 1024; *h = 768; }
 int nv_open_window(int width, int height, int scale) { (void)width; (void)height; (void)scale; return 1; }
-void nv_picture(const unsigned char *bmp, int width, int height, int stride,
-	int scale, unsigned long ink, unsigned long paper) {
-	(void)bmp; (void)width; (void)height; (void)stride; (void)scale; (void)ink; (void)paper;
+void nv_picture(const unsigned char *bmp, const unsigned char *chroma, int width,
+	int height, int stride, int scale, unsigned long ink, unsigned long paper) {
+	(void)bmp; (void)chroma; (void)width; (void)height; (void)stride; (void)scale; (void)ink; (void)paper;
 }
 void nv_title(const char *title) { (void)title; }
 int nv_focus(void) { return 1; }
 void nv_pump(void) { }
+void nv_alert(const char *text) { printf("alert %s\n", text); }
 void nv_exit(void) { }
 void atari_function_key(int sym) { printf("function key %d\n", sym == SDLK_F1 ? 1 : 2); }
 #else
@@ -152,6 +154,15 @@ static void check(void) {
 #endif
 		(unsigned long long)sound_hash,
 		sound_loud, sound_samples, *sdl_emulator.model, sdl_emulator.ramsize);
+	if (chromamode) {		/* the colour bytes with the picture */
+		uint64_t col = 1469598103934665603ULL;
+		int y;
+
+		for (y = 0; y < disp.height; y++)
+			col = fnv(col, scrnbmpc + y * disp.stride_byte, disp.width / 8);
+		printf("poll %ld chroma %d colours %016llx\n", polls, chromamode,
+			(unsigned long long)col);
+	}
 	/* What the settings switched in the core */
 	printf("poll %ld core wrx %d qsudg %d chr128 %d m1not %d lowram %d ay %d type %d vsync %d stereo %d acb %d invert %d\n",
 		polls, useWRX, useQSUDG, chr128, m1not, LowRAM, sound_ay, sound_ay_type,
@@ -166,7 +177,8 @@ static unsigned long be32(const unsigned char *p) {
 static void screenshot_compare(void) {
 	static unsigned char file[1 << 20], comp[1 << 20], raw[1 << 22];
 	char name[300], best[64] = "";
-	unsigned char plte[6] = { 0 };
+	unsigned char plte[3 * 16] = { 0 };
+	int depth = 1;
 	unsigned long n, pos = 8, clen = 0, w = 0, h = 0;
 	uLongf rawlen = sizeof(raw);
 	struct dirent *d;
@@ -188,13 +200,15 @@ static void screenshot_compare(void) {
 
 		if (!memcmp(file + pos + 4, "IHDR", 4)) {
 			w = be32(data); h = be32(data + 4);
-			if (data[8] != 1 || data[9] != 3) w = 0;
-		} else if (!memcmp(file + pos + 4, "PLTE", 4)) memcpy(plte, data, 6);
+			depth = data[8];
+			if ((depth != 1 && depth != 4) || data[9] != 3) w = 0;
+		} else if (!memcmp(file + pos + 4, "PLTE", 4) && len <= sizeof(plte))
+			memcpy(plte, data, len);
 		else if (!memcmp(file + pos + 4, "IDAT", 4)) { memcpy(comp + clen, data, len); clen += len; }
 		if (be32(data + len) != crc32(0, file + pos + 4, len + 4)) bad++;
 		pos += len + 12;
 	}
-	if (!w || uncompress(raw, &rawlen, comp, clen) != Z_OK || rawlen != h * (1 + (w + 7) / 8) ||
+	if (!w || uncompress(raw, &rawlen, comp, clen) != Z_OK || rawlen != h * (1 + (w * depth + 7) / 8) ||
 #ifndef SZ81_NATIVE
 		(long)w != video.screen->w || (long)h > video.screen->h) {
 #else
@@ -205,7 +219,8 @@ static void screenshot_compare(void) {
 	}
 	for (y = 0; y < (long)h; y++)
 		for (x = 0; x < (long)w; x++) {
-			int bit = (raw[y * (1 + (w + 7) / 8) + 1 + x / 8] >> (7 - x % 8)) & 1;
+			int bit = (raw[y * (1 + (w * depth + 7) / 8) + 1 + x * depth / 8] >>
+				(8 - depth - x * depth % 8)) & ((1 << depth) - 1);
 #ifdef SZ81_NATIVE
 			/* against the ZX picture itself, and its two colours */
 			long sx = x / video.scale, sy = y / video.scale;
@@ -214,7 +229,13 @@ static void screenshot_compare(void) {
 			Uint32 pap = sdl_emulator.invert ? colours.emu_fg : colours.emu_bg;
 			Uint32 rgb = (Uint32)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
 
-			if (bit != want || rgb != (bit ? ink : pap)) bad++;
+			if (chromamode) {
+				unsigned char c = scrnbmpc[sy * disp.stride_byte + sx / 8];
+
+				want = want ? c & 15 : c >> 4;
+				rgb = (Uint32)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
+				if (depth != 4 || bit != want || rgb != chroma_rgb[want]) bad++;
+			} else if (bit != want || rgb != (bit ? ink : pap)) bad++;
 #else
 			unsigned char *px = (unsigned char *)video.screen->pixels + y * video.screen->pitch +
 				x * video.screen->format->BytesPerPixel;
@@ -270,7 +291,19 @@ static void run_command(const char *line) {
 		else if (!strcmp(a, "repeat")) sdl_key_repeat.delay = v;
 		else { fprintf(stderr, "host: unknown setting %s\n", a); exit(2); }
 		rcfile.rewrite = TRUE;
+	} else if (!strcmp(cmd, "poke")) {		/* poke <address> <byte,byte,...> */
+		int addr = atoi(a);
+		char *p = strchr(strchr(line, ' ') + 1, ' ');
+
+		while (p) {
+			mem[addr++] = atoi(++p);
+			p = strchr(p, ',');
+		}
 	} else if (!strcmp(cmd, "screenshot")) {
+#ifndef SZ81_NATIVE
+		/* Chroma's is taken from the surface by atari.c, not here */
+		if (chromamode) return;
+#endif
 		save_screenshot();
 		screenshot_compare();
 	} else if (!strcmp(cmd, "reset")) {

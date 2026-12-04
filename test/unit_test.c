@@ -8,6 +8,7 @@
 #include <SDL/SDL.h>
 #include "pic.h"
 #include "pngmono.h"
+#include "chroma.h"
 #include "emu_sound.h"
 
 #undef main
@@ -136,7 +137,40 @@ static void png(const char *dir) {
 	}
 }
 
+/* Chroma's pictures one colour at a time (as native_gem.c draws them)
+ * against the pixel's colour taken directly */
+static void chroma(void) {
+	unsigned char bmp[40], col[40], mask[40], got[320];
+	int iter, c, x, i, diff = 0;
+
+	srand(2);
+	for (iter = 0; iter < 2000 && !diff; iter++) {
+		long used[16] = { 0 };
+
+		for (i = 0; i < 40; i++) {
+			bmp[i] = rand() % 3 ? rand() : (rand() & 1) * 0xff;
+			col[i] = iter & 1 ? rand() : (rand() & 1) * 0x25 + 0x42;
+		}
+		chroma_scan(bmp, col, 40, used);
+		memset(got, 255, sizeof(got));
+		for (c = 0; c < 16; c++) {
+			if (chroma_mask(bmp, col, 40, c, mask) != (used[c] != 0)) diff++;
+			for (x = 0; x < 320; x++)
+				if (mask[x / 8] & (0x80 >> x % 8)) {
+					if (got[x] != 255) diff++;
+					got[x] = c;
+				}
+		}
+		for (x = 0; x < 320; x++)
+			if (got[x] != (bmp[x / 8] & (0x80 >> x % 8) ? col[x / 8] & 15 : col[x / 8] >> 4))
+				diff++;
+	}
+	if (diff) { printf("chroma masks: %d differences\n", diff); bad++; }
+}
+
 int main(int argc, char *argv[]) {
+	chroma();
+	bmp("data/sz81.bmp");		/* 4 bit */
 	bmp("data/kbzx80.bmp");
 	bmp("data/kbzx81.bmp");
 	bmp("data/zx81.bmp");

@@ -11,15 +11,23 @@
 #include "sdl_engine.h"
 #include "emu.h"
 #include "atari.h"
+#include "pic.h"
+#include "chroma.h"
 #include "native.h"
 
 static short vh, handle = -1, planes;
 static short win = -1;
 static char title[160] = " sz81 ";
+static short gadgets = NAME | CLOSER | MOVER;
+static int iconified;
+static PIC icon;			/* what the iconified window shows */
 
 /* the zoomed picture, 1 bit a pixel, and the rows it was made from */
 static unsigned short *zoomed;
-static unsigned char *shown;
+static unsigned char *shown, *shown_col;
+static int in_colour;			/* shown_col goes with shown */
+static short chroma_pens[16];
+static int chroma_pens_set;
 static int pic_w, pic_h, pic_scale, pic_stride, zoom_words, shown_valid;
 static unsigned long pic_ink, pic_paper;
 static short pens[2];
@@ -87,6 +95,19 @@ int nv_init(void) {
 	planes = ext[4];
 	graf_mouse(ARROW, NULL);
 	tables();
+	{
+		short out1, out2, out3, out4;
+		char path[64];
+
+		/* Does the AES have WF_ICONIFY and the SMALLER gadget? */
+		if (appl_xgetinfo(AES_WINDOW, &out1, &out2, &out3, &out4) &&
+				(out1 & 0x0080) && (out3 & 0x0001))
+			gadgets |= SMALLER;
+		snprintf(path, sizeof(path), "%s", PACKAGE_DATA_DIR);
+		strcatdelimiter(path);
+		strcat(path, IMG_WM_ICON);
+		if (pic_load_bmp8(path, &icon)) memset(&icon, 0, sizeof(icon));
+	}
 	return TRUE;
 }
 
@@ -104,7 +125,7 @@ static short snapped_x(short x) {
 	GRECT b, w;
 
 	b.g_x = x; b.g_y = 100; b.g_w = 200; b.g_h = 100;
-	wind_calc_grect(WC_WORK, NAME | CLOSER | MOVER, &b, &w);
+	wind_calc_grect(WC_WORK, gadgets, &b, &w);
 	return x - (w.g_x & 15) + ((w.g_x & 15) >= 8 ? 16 : 0);
 }
 
@@ -116,13 +137,17 @@ int nv_open_window(int width, int height, int scale) {
 	w.g_h = height * scale;
 	w.g_x = d.g_x + (d.g_w > w.g_w ? (d.g_w - w.g_w) / 2 : 0);
 	w.g_y = d.g_y + (d.g_h > w.g_h ? (d.g_h - w.g_h) / 2 : 0);
-	wind_calc_grect(WC_BORDER, NAME | CLOSER | MOVER, &w, &b);
+	wind_calc_grect(WC_BORDER, gadgets, &w, &b);
 	b.g_x = snapped_x(b.g_x < d.g_x ? d.g_x : b.g_x);
 	if (b.g_y < d.g_y) b.g_y = d.g_y;
-	if (win >= 0) {
+	if (win >= 0 && iconified) {	/* the size changed: open up again */
+		wind_set_grect(win, WF_UNICONIFY, &b);
+		iconified = 0;
+		wind_set_str(win, WF_NAME, title);
+	} else if (win >= 0) {
 		wind_set_grect(win, WF_CURRXYWH, &b);
 	} else {
-		win = wind_create_grect(NAME | CLOSER | MOVER, &d);
+		win = wind_create_grect(gadgets, &d);
 		if (win < 0) return FALSE;
 		wind_set_str(win, WF_NAME, title);
 		wind_open_grect(win, &b);
@@ -133,15 +158,16 @@ int nv_open_window(int width, int height, int scale) {
 
 /* ------------------------------------------------------------ the picture */
 
-/* The VDI pen nearest to a colour 0xRRGGBB */
-static short nearest(unsigned long rgb) {
-	short pen, best = G_BLACK, c[3], n = planes >= 4 ? 16 : 1 << planes;
+/* The pen nearest to a colour 0xRRGGBB among the first n */
+static short nearest_of(unsigned long rgb, short n) {
+	short pen, best = G_BLACK, c[3];
 	long bestd = 0x7fffffffL, d;
 	int r = (rgb >> 16 & 0xff) * 1000L / 255, g = (rgb >> 8 & 0xff) * 1000L / 255,
 		bl = (rgb & 0xff) * 1000L / 255;
 
 	for (pen = 0; pen < n; pen++) {
-		if (!vq_color(vh, pen, 1, c)) continue;
+		/* returns the pen, so 0 for white; -1 where there is none */
+		if (vq_color(vh, pen, 1, c) < 0) continue;
 		d = (long)(c[0] - r) * (c[0] - r) + (long)(c[1] - g) * (c[1] - g) +
 			(long)(c[2] - bl) * (c[2] - bl);
 		if (d < bestd) {
@@ -150,6 +176,37 @@ static short nearest(unsigned long rgb) {
 		}
 	}
 	return best;
+}
+
+/* The nearest of the pens every screen has */
+static short nearest(unsigned long rgb) {
+	return nearest_of(rgb, planes >= 4 ? 16 : 1 << planes);
+}
+
+/* A pen with exactly this colour (true colour only) */
+static void own_pen(short pen, unsigned long rgb) {
+	short c[3];
+
+	c[0] = (rgb >> 16 & 0xff) * 1000L / 255;
+	c[1] = (rgb >> 8 & 0xff) * 1000L / 255;
+	c[2] = (rgb & 0xff) * 1000L / 255;
+	vs_color(vh, pen, c);
+}
+
+/* The pens of the 16 Chroma colours: our own in true colour, else the
+ * nearest of the screen's 16 or 256 */
+static void set_chroma_pens(void) {
+	int i;
+
+	for (i = 0; i < 16; i++) {
+		if (planes > 8) {
+			chroma_pens[i] = 232 + i;
+			own_pen(chroma_pens[i], chroma_rgb[i]);
+		} else {
+			chroma_pens[i] = nearest_of(chroma_rgb[i], planes >= 8 ? 256 : 16);
+		}
+	}
+	chroma_pens_set = 1;
 }
 
 /* The pens for ink and paper: in true colour two of our own with exactly
@@ -164,13 +221,8 @@ static void set_colours(unsigned long ink, unsigned long paper) {
 	rgb[1] = paper;
 	for (i = 0; i < 2; i++) {
 		if (planes > 8) {
-			short c[3];
-
-			c[0] = (rgb[i] >> 16 & 0xff) * 1000L / 255;
-			c[1] = (rgb[i] >> 8 & 0xff) * 1000L / 255;
-			c[2] = (rgb[i] & 0xff) * 1000L / 255;
 			pens[i] = 250 + i;
-			vs_color(vh, pens[i], c);
+			own_pen(pens[i], rgb[i]);
 		} else {
 			pens[i] = nearest(rgb[i]);
 		}
@@ -214,13 +266,105 @@ static int clip(GRECT *r, const GRECT *c) {
 	return r->g_w > 0 && r->g_h > 0;
 }
 
+/* The icon in the middle of the iconified window, in the nearest pens.
+ * area: the part to draw, the clipping is set to it */
+static void paint_icon(const GRECT *work, const GRECT *area) {
+	short pxy[4], pen[256];
+	int x, y, run, i;
+	short left = work->g_x + (work->g_w - icon.w) / 2;
+	short top = work->g_y + (work->g_h - icon.h) / 2;
+
+	pxy[0] = area->g_x; pxy[1] = area->g_y;
+	pxy[2] = area->g_x + area->g_w - 1; pxy[3] = area->g_y + area->g_h - 1;
+	vs_clip(vh, 1, pxy);
+	vswr_mode(vh, MD_REPLACE);
+	vsf_interior(vh, FIS_SOLID);
+	vsf_perimeter(vh, 0);
+	vsf_color(vh, G_WHITE);
+	vr_recfl(vh, pxy);
+	for (i = 0; i < icon.ncolors; i++)
+		pen[i] = nearest((unsigned long)icon.colors[i].r << 16 |
+			(unsigned long)icon.colors[i].g << 8 | icon.colors[i].b);
+	for (y = 0; y < icon.h; y++) {
+		const unsigned char *s = icon.pixels + (long)y * icon.w;
+
+		for (x = 0; x < icon.w; x += run) {
+			for (run = 1; x + run < icon.w && s[x + run] == s[x]; run++)
+				;
+			if (s[x] >= icon.ncolors) continue;
+			pxy[0] = left + x; pxy[1] = pxy[3] = top + y;
+			pxy[2] = pxy[0] + run - 1;
+			vsf_color(vh, pen[s[x]]);
+			vr_recfl(vh, pxy);
+		}
+	}
+	vs_clip(vh, 0, pxy);
+}
+
+/* The part r of the screen, which the Chroma picture covers from work's
+ * corner on, from shown and shown_col: the VDI copies one colour at a time
+ * from a bitmap of that colour's pixels, made in zoomed. Two colours go in
+ * the first copy, the others on top of it */
+static void paint_chroma(const GRECT *r, const GRECT *work, MFDB *src, MFDB *screen) {
+	static unsigned char mask[1024];
+	long used[16];
+	int y0 = (r->g_y - work->g_y) / pic_scale;
+	int y1 = (r->g_y + r->g_h - work->g_y + pic_scale - 1) / pic_scale;
+	int n = pic_w / 8, y, c, i, first = -1, second = -1;
+
+	memset(used, 0, sizeof(used));
+	for (y = y0; y < y1; y++)
+		chroma_scan(shown + (long)y * pic_stride, shown_col + (long)y * pic_stride, n, used);
+	/* the two colours with the most bytes first */
+	for (c = 0; c < 16; c++) {
+		if (!used[c]) continue;
+		if (first < 0 || used[c] > used[first]) {
+			second = first;
+			first = c;
+		} else if (second < 0 || used[c] > used[second]) {
+			second = c;
+		}
+	}
+	for (i = -1; i < 16; i++) {
+		short pen[2], pxy[8];
+		int top = -1, bottom = 0;
+		GRECT part, rows;
+
+		/* -1: the second colour on a ground of the first */
+		c = i < 0 ? (second >= 0 ? second : first) : i;
+		if (c < 0 || !used[c] || (i >= 0 && (i == first || i == second))) continue;
+		for (y = y0; y < y1; y++) {
+			if (chroma_mask(shown + (long)y * pic_stride,
+					shown_col + (long)y * pic_stride, n, c, mask)) {
+				if (top < 0) top = y;
+				bottom = y + 1;
+			}
+			zoom_row(mask, y);
+		}
+		part = *r;
+		if (i >= 0) {		/* only the rows with this colour */
+			rows.g_x = r->g_x; rows.g_w = r->g_w;
+			rows.g_y = work->g_y + top * pic_scale;
+			rows.g_h = (bottom - top) * pic_scale;
+			if (top < 0 || !clip(&part, &rows)) continue;
+		}
+		pxy[0] = part.g_x - work->g_x; pxy[1] = part.g_y - work->g_y;
+		pxy[2] = pxy[0] + part.g_w - 1; pxy[3] = pxy[1] + part.g_h - 1;
+		pxy[4] = part.g_x; pxy[5] = part.g_y;
+		pxy[6] = part.g_x + part.g_w - 1; pxy[7] = part.g_y + part.g_h - 1;
+		pen[0] = chroma_pens[c];
+		pen[1] = chroma_pens[first];
+		vrt_cpyfm(vh, i < 0 ? MD_REPLACE : MD_TRANS, pxy, src, screen, pen);
+	}
+}
+
 /* Draws what of dirty (screen pixels) shows of the window */
 static void paint(const GRECT *dirty) {
 	GRECT work, desk, r, pic;
 	MFDB src, screen;
 	short pxy[8];
 
-	if (win < 0 || !zoomed) return;
+	if (win < 0 || (!zoomed && !iconified)) return;
 	memset(&screen, 0, sizeof(screen));
 	memset(&src, 0, sizeof(src));
 	src.fd_addr = zoomed;
@@ -236,7 +380,15 @@ static void paint(const GRECT *dirty) {
 	while (r.g_w > 0 && r.g_h > 0) {
 		pic.g_x = work.g_x; pic.g_y = work.g_y;
 		pic.g_w = src.fd_w; pic.g_h = src.fd_h;
-		if (clip(&r, dirty) && clip(&r, &desk) && clip(&pic, &r)) {
+		if (iconified) {
+			if (clip(&r, dirty) && clip(&r, &desk) && clip(&r, &work))
+				paint_icon(&work, &r);
+		} else if (clip(&r, dirty) && clip(&r, &desk) && clip(&pic, &r)) {
+			if (in_colour) {
+				paint_chroma(&pic, &work, &src, &screen);
+				wind_get_grect(win, WF_NEXTXYWH, &r);
+				continue;
+			}
 			pxy[0] = pic.g_x - work.g_x; pxy[1] = pic.g_y - work.g_y;
 			pxy[2] = pxy[0] + pic.g_w - 1; pxy[3] = pxy[1] + pic.g_h - 1;
 			pxy[4] = pic.g_x; pxy[5] = pic.g_y;
@@ -252,6 +404,7 @@ static void paint(const GRECT *dirty) {
 static void paint_rows(int y0, int y1) {
 	GRECT work, r;
 
+	if (iconified) return;		/* it keeps its icon */
 	wind_get_grect(win, WF_WORKXYWH, &work);
 	r.g_x = work.g_x;
 	r.g_w = pic_w * pic_scale;
@@ -260,19 +413,24 @@ static void paint_rows(int y0, int y1) {
 	paint(&r);
 }
 
-void nv_picture(const unsigned char *bmp, int width, int height, int stride,
-		int scale, unsigned long ink, unsigned long paper) {
-	int y, first = -1, last = 0, all;
+void nv_picture(const unsigned char *bmp, const unsigned char *chroma,
+		int width, int height, int stride, int scale, unsigned long ink,
+		unsigned long paper) {
+	int y, first = -1, last = 0, all, colour;
 
 	if (scale > 3) scale = 3;
+	/* Fewer than 16 colours would merge Chroma's: then black and white */
+	colour = chroma && planes >= 4 && width / 8 <= 1024;
 	if (width != pic_w || height != pic_h || scale != pic_scale || stride != pic_stride) {
 		pic_w = width; pic_h = height; pic_scale = scale; pic_stride = stride;
 		zoom_words = (width * scale + 15) / 16;
 		free(zoomed);
 		free(shown);
+		free(shown_col);
 		zoomed = calloc((long)zoom_words * 2, (long)height * scale);
 		shown = malloc((long)stride * height);
-		if (!zoomed || !shown) {
+		shown_col = malloc((long)stride * height);
+		if (!zoomed || !shown || !shown_col) {
 			free(zoomed);
 			zoomed = NULL;
 			pic_w = 0;
@@ -280,7 +438,9 @@ void nv_picture(const unsigned char *bmp, int width, int height, int stride,
 		}
 		shown_valid = 0;
 	}
-	all = !shown_valid;
+	all = !shown_valid || colour != in_colour;
+	in_colour = colour;
+	if (colour && !chroma_pens_set) set_chroma_pens();
 	if (all || ink != pic_ink || paper != pic_paper) {
 		set_colours(ink, paper);
 		all = 1;
@@ -289,11 +449,17 @@ void nv_picture(const unsigned char *bmp, int width, int height, int stride,
 	 * together go in one */
 	for (y = 0; y < height; y++) {
 		const unsigned char *s = bmp + (long)y * stride;
-		int changed = all || memcmp(shown + (long)y * stride, s, width / 8);
+		int changed = all || memcmp(shown + (long)y * stride, s, width / 8) ||
+			(colour && memcmp(shown_col + (long)y * stride,
+				chroma + (long)y * stride, width / 8));
 
 		if (changed) {
 			memcpy(shown + (long)y * stride, s, width / 8);
-			zoom_row(s, y);
+			if (colour)
+				memcpy(shown_col + (long)y * stride,
+					chroma + (long)y * stride, width / 8);
+			else
+				zoom_row(s, y);
 			if (first >= 0 && y - last > 8) {
 				paint_rows(first, last);
 				first = -1;
@@ -308,9 +474,13 @@ void nv_picture(const unsigned char *bmp, int width, int height, int stride,
 
 /* ------------------------------------------------------------ the AES */
 
+void nv_alert(const char *text) {
+	form_alert(1, text);
+}
+
 void nv_title(const char *t) {
 	snprintf(title, sizeof(title), "%s", t);
-	if (win >= 0) wind_set_str(win, WF_NAME, title);
+	if (win >= 0 && !iconified) wind_set_str(win, WF_NAME, title);
 }
 
 int nv_focus(void) {
@@ -337,8 +507,20 @@ static void window_message(const short *msg) {
 			wind_set(win, WF_TOP, 0, 0, 0, 0);
 			break;
 		case WM_MOVED:
-			r.g_x = snapped_x(r.g_x);
+			if (!iconified) r.g_x = snapped_x(r.g_x);
 			wind_set_grect(win, WF_CURRXYWH, &r);
+			break;
+		case WM_ICONIFY:
+		case WM_ALLICONIFY:
+			wind_set_grect(win, WF_ICONIFY, &r);
+			wind_set_str(win, WF_NAME, " sz81 ");
+			iconified = 1;
+			break;
+		case WM_UNICONIFY:
+			wind_set_grect(win, WF_UNICONIFY, &r);
+			wind_set_str(win, WF_NAME, title);
+			iconified = 0;
+			shown_valid = 0;	/* draw it all, also without a WM_REDRAW */
 			break;
 		case WM_CLOSED:
 			emulator_exit();
@@ -372,6 +554,7 @@ void nv_exit(void) {
 		wind_delete(win);
 		win = -1;
 	}
+	pic_free(&icon);
 	v_clsvwk(vh);
 	appl_exit();
 	handle = -1;

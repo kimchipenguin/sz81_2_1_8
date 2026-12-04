@@ -1,0 +1,19 @@
+poll 400 picture 21635afb3fb91131 surface d381512b6ce50b73 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 400 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 554 picture bcd54cba467779c7 surface 84e24fc803263b43 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 554 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 638 picture a441b402c00f203d surface 8d08abdd01c37d0b 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 638 chroma 32 colours 56d3d7aa6da40f83
+poll 638 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 0
+poll 698 picture a441b402c00f203d surface 8d08abdd01c37d0b 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 698 chroma 32 colours 56d3d7aa6da40f83
+poll 698 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+savestate 0 -> 0
+poll 1018 picture 21635afb3fb91131 surface 306125b6b82dc753 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 1018 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+loadstate 0 -> 0
+poll 1088 picture a441b402c00f203d surface 8d08abdd01c37d0b 640x480 sound 14650fb0739d0383 0/0 model 0 ram 56
+poll 1088 chroma 32 colours 56d3d7aa6da40f83
+poll 1088 core wrx 1 qsudg 0 chr128 0 m1not 0 lowram 1 ay 0 type 0 vsync 0 stereo 0 acb 0 invert 1
+file local/savsta/savsta1.ssp f0f1631dfcf7d9785f6b953e4124b20b
+file local/sz81rc 4784b4855c16c76a6774e79e095f8bd5

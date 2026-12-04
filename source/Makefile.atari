@@ -60,7 +60,7 @@ ifeq ($(NATIVE),1)
 TARGET:=$(subst sz81,sz81n,$(TARGET))
 SOURCES=common.c sound.c z80.c loadp.c sdl_loadsave.c emu_config.c \
 	emu_control.c emu_keys.c emu_sound.c atari_sound.c pic.c pngmono.c \
-	atari.c cftabs.c colsel.c aesfix.c native.c native_gem.c
+	atari.c cftabs.c colsel.c aesfix.c native.c native_gem.c chroma.c
 OBJDIR=obj-native_$(subst -,_,$(CPUDIR))
 SDL_PREFIX:=
 endif

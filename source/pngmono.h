@@ -1,4 +1,4 @@
-/* pngmono.h - a PNG of a 1 bit picture in two colours */
+/* pngmono.h - PNGs of the ZX picture */
 #ifndef PNGMONO_H
 #define PNGMONO_H
 
@@ -8,5 +8,11 @@
  * On exit: returns 0 on success else -1 */
 int png_save_mono(const char *filename, const unsigned char *bmp, int width,
 	int height, int stride, int scale, unsigned long set, unsigned long clear);
+
+/* The same with a colour byte in col for each byte of bmp (see chroma.h),
+ * written with 4 bits a pixel and the 16 colours of palette */
+int png_save_chroma(const char *filename, const unsigned char *bmp,
+	const unsigned char *col, int width, int height, int stride, int scale,
+	const unsigned long palette[16]);
 
 #endif

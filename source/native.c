@@ -5,15 +5,18 @@
  * atari.c. This file has no GEM calls, so the Mac test builds it too.
  *
  * What sz81 draws itself under SDL (virtual keyboard, control bar, options
- * pages, load screen) is not here: the GEM front end replaces it. Chroma 81
- * colour is shown in black and white for now. */
+ * pages, load screen) is not here: the GEM front end replaces it. */
 
 #include "sdl_engine.h"
 #include "emu.h"
 #include "emu_sound.h"
 #include "atari.h"
 #include "pngmono.h"
+#include "chroma.h"
 #include "native.h"
+#ifndef SZ81_HOST
+#include <unistd.h>
+#endif
 
 /***************************************************************************
  * SDL's events, without SDL                                               *
@@ -162,10 +165,20 @@ void save_screenshot(void) {
 	strcatdelimiter(path);
 	sprintf(name, "scnsht%04i.png", get_filename_next_highest(path, "scnsht%4d"));
 	strcat(path, name);
-	if (png_save_mono(path, scrnbmp, disp.width, disp.height, disp.stride_byte,
+	if (chromamode ?
+		png_save_chroma(path, scrnbmp, scrnbmpc, disp.width, disp.height,
+			disp.stride_byte, video.scale, chroma_rgb) :
+		png_save_mono(path, scrnbmp, disp.width, disp.height, disp.stride_byte,
 			video.scale, sdl_emulator.invert ? colours.emu_bg : colours.emu_fg,
-			sdl_emulator.invert ? colours.emu_fg : colours.emu_bg))
+			sdl_emulator.invert ? colours.emu_fg : colours.emu_bg)) {
+		struct Notification n;
+
 		fprintf(stderr, "%s: Cannot save screenshot %s\n", __func__, path);
+		strcpy(n.title, "Screenshot");
+		strcpy(n.text, "Failed");
+		n.timeout = NOTIFICATION_TIMEOUT_1250;
+		notification_show(NOTIFICATION_SHOW, &n);
+	}
 }
 
 /***************************************************************************
@@ -177,7 +190,9 @@ void update_scrn(void) {
 	refresh_screen = 0;
 	/* Settings that were changed: the machine, the sound */
 	emu_settings_monitor();
-	nv_picture(scrnbmp, disp.width, disp.height, disp.stride_byte, video.scale,
+	/* Chroma colours are not inverted */
+	nv_picture(scrnbmp, chromamode ? scrnbmpc : NULL, disp.width, disp.height,
+		disp.stride_byte, video.scale,
 		sdl_emulator.invert ? colours.emu_bg : colours.emu_fg,
 		sdl_emulator.invert ? colours.emu_fg : colours.emu_bg);
 }
@@ -323,6 +338,24 @@ void check_events(void) {
  * Main                                                                    *
  ***************************************************************************/
 
+/* Under plain TOS the console is the screen: what sz81 prints there would
+ * go across the desktop, so it goes into a file in the local folder. What
+ * the user has to know is shown in the window's title or an alert */
+static void console_to_log(void) {
+#ifndef SZ81_HOST
+	char path[256];
+
+	if (!isatty(2)) return;		/* redirected already: leave it */
+	strcpy(path, LOCAL_DATA_DIR);
+	strcatdelimiter(path);
+	strcat(path, "sz81.log");
+	if (freopen(path, "w", stderr)) {
+		setvbuf(stderr, NULL, _IONBF, 0);
+		dup2(fileno(stderr), 1);	/* stdout into the same file */
+	}
+#endif
+}
+
 static void clean_up(void) {
 	emu_cleanup();
 	atari_gem_exit();	/* CF-Lib's part, before our appl_exit */
@@ -355,6 +388,7 @@ int sz81_main(int argc, char *argv[]) {
 	}
 	atexit(clean_up);
 	local_data_dir_init();
+	console_to_log();
 	if (sdl_com_line_process(argc, argv)) return 1;
 	initdisplay();
 	if (sdl_video_setmode()) return 1;
@@ -367,7 +401,10 @@ int sz81_main(int argc, char *argv[]) {
 	#endif
 	sdl_rcfile_read();
 	atari_palette_load(NULL);
-	sdl_zxroms_init();
+	if (sdl_zxroms_init()) {
+		nv_alert("[3][sz81 cannot read its ROMs.|They belong in the data folder|next to the program.][ Quit ]");
+		return 1;
+	}
 	emu_settings_monitor();
 
 	while (interrupted != INTERRUPT_EMULATOR_EXIT) {

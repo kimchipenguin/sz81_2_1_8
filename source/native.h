@@ -7,13 +7,17 @@
 int nv_init(void);			/* with the AES; returns FALSE on error */
 void nv_desktop(int *w, int *h);
 int nv_open_window(int width, int height, int scale);
-/* The ZX picture: 1 bit a pixel, stride bytes a row, set bits in ink. Only
- * the rows that changed are drawn */
-void nv_picture(const unsigned char *bmp, int width, int height, int stride,
-	int scale, unsigned long ink, unsigned long paper);
+/* The ZX picture: 1 bit a pixel, stride bytes a row, set bits in ink. With
+ * Chroma colours chroma has a colour byte for each byte of bmp (chroma.h)
+ * and ink and paper are for screens with too few colours; else it is NULL.
+ * Only the rows that changed are drawn */
+void nv_picture(const unsigned char *bmp, const unsigned char *chroma,
+	int width, int height, int stride, int scale, unsigned long ink,
+	unsigned long paper);
 void nv_title(const char *title);
 int nv_focus(void);			/* our window is the top one */
 void nv_pump(void);			/* the AES's messages */
+void nv_alert(const char *text);	/* a GEM alert, one button */
 void nv_exit(void);
 
 /* atari.c: the GEM side of the keys sz81 uses itself (F1, F2) */

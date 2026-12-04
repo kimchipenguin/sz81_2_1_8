@@ -1,0 +1,36 @@
+# Chroma 81: a little machine code fills the colour table and switches it on
+100 set ram 56
+400 check
+410 poke 30000 33,0,192,125,238,112,119,35,124,254,196,32,246,1,239,127,62,37,237,121,201
+420 key t down
+426 key t up
+434 key shift down
+442 key return down
+448 key return up
+456 key shift up
+470 key l down
+476 key l up
+484 key 3 down
+490 key 3 up
+498 key 0 down
+504 key 0 up
+512 key 0 down
+518 key 0 up
+526 key 0 down
+532 key 0 up
+540 key 0 down
+546 key 0 up
+554 check
+564 key return down
+570 key return up
+638 check
+648 screenshot
+658 set invert 1
+698 check
+708 screenshot
+718 savestate 0
+728 reset
+1018 check
+1028 loadstate 0
+1088 check
+1098 quit
