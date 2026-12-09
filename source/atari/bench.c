@@ -7,6 +7,12 @@
  * is written to BENCH.PBM so the emulation can be checked visually.
  *
  * usage: bench [frames] [zx80]
+ *
+ * build, in source/:
+ *   m68k-atari-mint-gcc -m68000 -O2 -fomit-frame-pointer -fcommon -Inative -I. \
+ *     -DSZ81_NATIVE -DPLATFORM_ATARI -DOSS_SOUND_SUPPORT -DLOAD_AND_SAVE \
+ *     -DVERSION=\"bench\" -DPACKAGE_DATA_DIR=\"data\" atari/bench.c z80.c common.c \
+ *     sound.c loadp.c -o bench.tos
  */
 
 #include <stdio.h>

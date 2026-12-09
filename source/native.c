@@ -49,11 +49,7 @@ int SDL_PollEvent(SDL_Event *event) {
 
 SDLMod SDL_GetModState(void) { return mod_state; }
 void SDL_SetModState(SDLMod mod) { mod_state = mod; }
-void SDL_SetEventFilter(SDL_EventFilter filter) { (void)filter; }
 Uint8 SDL_GetAppState(void) { return nv_focus() ? SDL_APPINPUTFOCUS : 0; }
-char *SDL_GetError(void) { return ""; }
-int SDL_InitSubSystem(Uint32 flags) { (void)flags; return 0; }
-void SDL_QuitSubSystem(Uint32 flags) { (void)flags; }
 
 void SDL_WM_SetCaption(const char *title, const char *icon) {
 	(void)icon;

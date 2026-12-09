@@ -1,0 +1,4 @@
+uSound by Miro Kropacek (MIT licence, see LICENSE), the header-only sound
+XBIOS front end atari_sound.c uses. Copied unmodified from
+https://github.com/mikrosk/usound, commit
+abd8e213d16d50e492faf2e05ecdae099a500d0a.

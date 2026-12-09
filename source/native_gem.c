@@ -1,6 +1,6 @@
 /* native_gem.c - the native front end's window: the ZX picture drawn with
  * vrt_cpyfm (any screen depth, the changed rows only), the AES's messages,
- * and the few SDL functions atari.c and the shared code still name. Not
+ * and the clock under the names the shared code uses (SDL_GetTicks). Not
  * built for the Mac test. */
 
 #include <stdio.h>
@@ -35,22 +35,17 @@ static short pens[2];
 static unsigned short wide2[256];
 static unsigned long wide3[256];
 
-/* atari.c's hooks (it declares them weak, for SDL's driver) */
+/* atari.c's hooks */
 static int (*message_hook)(const short *message);
 static void (*button_hook)(short x, short y, short state, short kstate, short clicks);
 
-void SDL_AtariGem_SetMessageHook(int (*hook)(const short *message)) {
+void nv_set_message_hook(int (*hook)(const short *message)) {
 	message_hook = hook;
 }
 
-void SDL_AtariGem_SetButtonHook(void (*hook)(short x, short y, short state,
+void nv_set_button_hook(void (*hook)(short x, short y, short state,
 		short kstate, short clicks)) {
 	button_hook = hook;
-}
-
-char *SDL_VideoDriverName(char *name, int len) {
-	snprintf(name, len, "gem");
-	return name;
 }
 
 static long hz200(void) { return *(volatile long *)0x4ba; }

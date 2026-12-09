@@ -17,6 +17,11 @@ void nv_picture(const unsigned char *bmp, const unsigned char *chroma,
 void nv_title(const char *title);
 int nv_focus(void);			/* our window is the top one */
 void nv_pump(void);			/* the AES's messages */
+/* atari.c's: every message first (TRUE: taken), and the left button presses
+ * evnt_multi reports */
+void nv_set_message_hook(int (*hook)(const short *message));
+void nv_set_button_hook(void (*hook)(short x, short y, short state,
+	short kstate, short clicks));
 void nv_alert(const char *text);	/* a GEM alert, one button */
 void nv_exit(void);
 

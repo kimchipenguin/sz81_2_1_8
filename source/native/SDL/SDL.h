@@ -346,20 +346,12 @@ typedef struct { Uint8 r, g, b, unused; } SDL_Color;
 typedef struct SDL_Surface SDL_Surface;
 typedef struct SDL_Joystick SDL_Joystick;
 typedef void *SDL_TimerID;
-typedef int (*SDL_EventFilter)(const SDL_Event *event);
-#define SDLCALL
 
 int SDL_PushEvent(SDL_Event *event);
 int SDL_PollEvent(SDL_Event *event);
 SDLMod SDL_GetModState(void);
 void SDL_SetModState(SDLMod mod);
-void SDL_SetEventFilter(SDL_EventFilter filter);
 Uint8 SDL_GetAppState(void);
-char *SDL_VideoDriverName(char *name, int len);
-char *SDL_GetError(void);
-#define SDL_INIT_VIDEO 0x20
-int SDL_InitSubSystem(Uint32 flags);
-void SDL_QuitSubSystem(Uint32 flags);
 void SDL_WM_SetCaption(const char *title, const char *icon);
 void SDL_Delay(Uint32 ms);
 Uint32 SDL_GetTicks(void);

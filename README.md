@@ -7,14 +7,14 @@ including a more user-friendly native UI and fixes specific to the platform. sz8
 been previously ported before, but was missing the Chroma80 and Chroma81 extension, along
 with a couple of other features.
 
-This is still an SDL-based emulator and has higher system requirements than
+This emulator has higher system requirements than
 Christoph Zwerschke's excellent ZX81-Emulator. If you want to enjoy the Zeddy on an
 8 MHz Atari ST, use his emulator. This one is for the folks who run a multitasking
 operating system.
 
-This ports main goal is to offer everything from the sz81 ui also in a native fashion.
-Note that I don't intend to remove the sz81 ui (except the file selector), as I integrate
-a fullscreen mode later.
+This ports main goal is to offer everything from the sz81 ui in a native fashion. It
+is a GEM program without SDL and runs in a window; sz81's own ui is not part of the
+Atari version, but may return with a fullscreen mode later.
 
 AI disclosure: Coding tools helped in porting and testing this application.
 
@@ -82,10 +82,9 @@ Everything needed to compile sz81 is in the `source` folder; run `make` there.
 The binaries are written to the project root, next to `data`.
 
 ## To build for the Atari
-With the m68k-atari-mint cross toolchain, in `source`:
+With the m68k-atari-mint cross toolchain, GEMlib and CF-Lib, in `source`:
 
 ```
-atari/build-sdl.sh                         # SDL 1.2 with sz81's GEM patch, once
 make -f Makefile.atari                     # 68000: sz81.app
 make -f Makefile.atari CPU=-m68020-60      # TT/Falcon: sz81_68020-60.app
 make -f Makefile.atari CPU=-mcpu=5475      # FireBee: sz81_v4e.app

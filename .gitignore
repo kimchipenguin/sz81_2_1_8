@@ -54,12 +54,8 @@ dkms.conf
 
 # RiscOS
 riscroot
-source/obj-atari*/
+source/obj-*/
 *.tos
-source/atari/SDL-1.2/
-source/atari/sdl-build/
-source/atari/sdl-install/
-source/atari/usound/
 local/
 dist/
 test/build/

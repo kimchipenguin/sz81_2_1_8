@@ -1,24 +1,13 @@
-/* atari.c - Atari specifics of sz81: GEM file selector, menu bar and the
- * keyboard in a GEM window.
+/* atari.c - the GEM side of sz81: menu bar, file selector, dialogs, the
+ * keyboard and About windows, and the keyboard and joystick.
  *
- * File selector: SDL's XBIOS driver owns the screen and the IKBD vectors, so
- * the AES file selector can only run once SDL's video has been shut down,
- * which gives the desktop's screen, mouse and keyboard back. Video is
- * restarted afterwards and sz81 rebuilds its scaled resources exactly as it
- * does on a resolution change. Under a multitasking AES SDL uses its GEM
- * driver instead, which lives alongside the AES, so the selector is simply
- * called. Without an AES (e.g. started from the AUTO folder) the caller
- * falls back to sz81's own load dialog.
- *
- * GEM window: the AES reports key presses but no releases, so SDL's GEM
- * driver can only guess when a key goes up. A handler in the TOS keyboard
- * vector (atari_ikbd.S) sees every press and release instead; sz81's key
- * events are made from that while SDL's own are filtered out. The menu bar
- * needs our SDL build, whose GEM driver shows us every AES message first
- * (SDL_AtariGem_SetMessageHook), so we also get the messages of our own
- * windows: the keyboard window (View > Keyboard), the About window and the
- * the Hardware, Sound and GUI options dialogs (Options menu, CF-Lib
- * window dialogs).
+ * The AES reports key presses but no releases, so a handler in the TOS
+ * keyboard vector (atari_ikbd.S) sees every press and release instead, and
+ * sz81's key events are made from that. The emulator's window and the
+ * AES's messages are native_gem.c's, which shows every message here first:
+ * those of the menu bar and of our own windows are handled here (the
+ * keyboard window, View > Keyboard, the About window and the Settings and
+ * state slot dialogs, CF-Lib window dialogs).
  */
 
 #include <stdio.h>
@@ -42,46 +31,22 @@
 #include "pic.h"
 #include "emu.h"
 #include "emu_sound.h"
+#include "native.h"
 
 /* Version of the Atari port, shown in the About window */
 #define ATARI_VERSION "0.9.3"
 
 char *atari_file_request_retval = NULL;
 
-static int aes_state = -1;	/* -1 = not checked, 0 = absent, 1 = present */
-
-static void aes_exit(void) {
-	appl_exit();
-}
-
-/* On exit: returns TRUE if SDL is running in a GEM window */
-
-int atari_gem_driver(void) {
-	char driver[16];
-
-	return SDL_VideoDriverName(driver, sizeof(driver)) && !strcmp(driver, "gem");
-}
-
-int atari_aes_available(void) {
-	if (aes_state < 0) {
-		/* SDL's GEM driver has already registered with the AES */
-		if (atari_gem_driver()) {
-			aes_state = 1;
-		} else {
-			aes_state = appl_init() >= 0;
-			if (aes_state) atexit(aes_exit);
-		}
-	}
-	return aes_state;
-}
+/* For the shared code: without the AES sz81 does not start (nv_init) */
+int atari_aes_available(void) { return TRUE; }
 
 /***************************************************************************
  * Resource file                                                           *
  ***************************************************************************/
 /* SZ81.RSC next to the program holds the menu bar, the Settings dialog and
  * all texts of the GEM user interface (written by atari/mkrsc.py), so it
- * can be translated with a resource editor. It is only needed under a
- * multitasking AES, where SDL uses its GEM driver. */
+ * can be translated with a resource editor. */
 
 static int rsc_loaded;
 
@@ -105,11 +70,11 @@ static int rs_alert(int i) {
  * IKBD hook                                                               *
  ***************************************************************************/
 /* TOS 2.0+ calls the "kbdvec" (the long in front of the table that
- * Kbdvbase() returns) for every keyboard byte; FreeMiNT and SDL chain their
- * own keyboard handling into the same vector. Our handler goes in front,
+ * Kbdvbase() returns) for every keyboard byte; FreeMiNT and others chain
+ * their own keyboard handling into the same vector. Our handler goes in front,
  * notes make/break codes in two 128-byte tables and passes every byte on.
  * A second handler in the joystick vector (joyvec) keeps the state of the
- * joystick in port 1; SDL reads no joystick under its GEM driver.
+ * joystick in port 1.
  *
  * The handler runs in interrupts while any process may be active, so it is
  * copied into global memory. It is removed at exit (atexit), on fatal
@@ -361,12 +326,6 @@ static void flush_keys(void) {
 
 static unsigned char key_prev[128];	/* key state at the previous pump */
 
-/* SDL's GEM driver guesses releases from the AES key repeat: drop its key
- * events and use the hook's. Events sz81 pushes itself bypass the filter. */
-static int SDLCALL drop_sdl_keys(const SDL_Event *event) {
-	return event->type != SDL_KEYDOWN && event->type != SDL_KEYUP;
-}
-
 static int is_modifier(int sc) {
 	return sc == SC_LSHIFT || sc == SC_RSHIFT || sc == SC_CTRL ||
 		sc == SC_ALT || sc == SC_CAPS;
@@ -582,8 +541,8 @@ static int kb_shift_latched;
 static Uint32 kb_click_until;
 
 /* The mouse, read once a frame for all our windows. mouse_click is a new
- * press of the left button: one that SDL's GEM driver got from the AES
- * since the last frame (button_hook(); XaAES gives a click only to a
+ * press of the left button: one that evnt_multi reported since the last
+ * frame (button_hook(); XaAES gives a click only to a
  * program that waits for it, and a click shorter than a frame is not seen
  * by graf_mkstate()), or the button down now and not in the last frame.
  * The window that takes a click clears mouse_click. */
@@ -591,10 +550,6 @@ static short mouse_x, mouse_y, mouse_b, mouse_k, mouse_prev;
 static int mouse_click;
 static volatile int hook_click;
 static short hook_x, hook_y;
-
-/* Only in our SDL build, as SDL_AtariGem_SetMessageHook() */
-extern void SDL_AtariGem_SetButtonHook(void (*hook)(short x, short y,
-	short state, short kstate, short clicks)) __attribute__((weak));
 
 static void button_hook(short x, short y, short state, short kstate, short clicks) {
 	(void)state; (void)kstate; (void)clicks;
@@ -615,26 +570,16 @@ static unsigned long atari_ticks(void) {
 /* The idle time of a frame (frame_pause(), the emulator waits for the next
  * frame) is spent in evnt_multi() with MU_BUTTON, as the CHIP-8 emulator
  * does: XaAES gives a click to a program that waits for it, so a short
- * click is no longer lost between two polls. Only with the GEM driver; the
- * messages stay in the queue for SDL's own pump, and SDL_Delay(1) runs
- * SDL's timer and audio background tasks. */
-static int idle_aes;
-
+ * click is no longer lost between two polls. The messages stay in the queue
+ * for nv_pump() */
 void atari_idle(int ms) {
 	short msg[8], mx, my, mb, ks, kc, br, flags = MU_TIMER;
 
-	if (!idle_aes) {
-		SDL_Delay(ms);
-		emu_timer_poll(atari_ticks());
-		atari_sound_poll();
-		return;
-	}
 	graf_mkstate(&mx, &my, &mb, &ks);
 	if (!(mb & 1)) flags |= MU_BUTTON;	/* a press, not a held button */
 	if (evnt_multi(flags, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg,
 			ms, &mx, &my, &mb, &ks, &kc, &br) & MU_BUTTON)
 		button_hook(mx, my, mb, ks, br);
-	SDL_Delay(1);			/* SDL's background tasks */
 	emu_timer_poll(atari_ticks());
 	atari_sound_poll();
 }
@@ -1511,7 +1456,7 @@ static void ab_poll(void) {
  * objects into user objects where the AES lacks them; aesfix_userdefs()
  * lets the user objects draw on a stack of our own (TOS 1.04).
  *
- * SDL's GEM driver owns evnt_multi, so the dialog is fed by hand: window
+ * nv_pump() owns evnt_multi, so the dialog is fed by hand: window
  * messages from gem_message, keys from the IKBD hook (ikbd_pump queues
  * them while the dialog is on top; CF-Lib gives them to the top window),
  * clicks by polling graf_mkstate. OK applies the settings of all pages as
@@ -2444,11 +2389,6 @@ int atari_sstate_dialog(int mode) {
 static OBJECT *menu;		/* tree T_MENU of SZ81.RSC */
 static int menu_shown;
 
-/* Only in our SDL build (see the top of this file); weak so that sz81 still
- * links against a stock SDL, which then shows no menu bar */
-extern void SDL_AtariGem_SetMessageHook(int (*hook)(const short *message))
-	__attribute__((weak));
-
 /* Control key shortcuts, also read from the IKBD hook */
 static const struct {
 	SDLKey key;
@@ -2476,9 +2416,9 @@ static void menu_hide(void) {
 	}
 }
 
-/* Called by SDL's GEM driver from inside its event pump for every message.
+/* Called by nv_pump() for every message.
  * A menu choice is only noted here, it is carried out from check_events.
- * On exit: returns TRUE if the message is ours, SDL then ignores it */
+ * On exit: returns TRUE if the message is ours */
 static int gem_message(const short *message) {
 	if (message[0] == MN_SELECTED) {
 		menu_pick = message[4];
@@ -2523,12 +2463,10 @@ static void menu_update_checks(void) {
 
 static void menu_do(int item);
 
-#ifdef SZ81_NATIVE
 /* F1 and F2, which sz81 otherwise uses for its own keyboard and options */
 void atari_function_key(int sym) {
 	menu_pick = sym == SDLK_F1 ? M_KEYBOARD : M_HARDWARE;
 }
-#endif
 
 static void menu_do(int item) {
 	/* While the state slots are open the loaded program stays as it is */
@@ -2614,11 +2552,11 @@ static void update_title(void) {
 
 static int cf_inited;
 
-/* SDL's GEM driver and CF-Lib's init_app() both call appl_init. The link
- * wraps it (-Wl,--wrap=mt_appl_init in Makefile.atari), so that only the
- * first call registers with the AES and later ones get the same id: then
- * SDL_Quit's one appl_exit ends the registration. XaAES kills a process
- * that calls appl_exit a second time, MyAES counts the calls */
+/* nv_init() and CF-Lib's init_app() both call appl_init. The link wraps it
+ * (-Wl,--wrap=mt_appl_init in Makefile.atari), so that only the first call
+ * registers with the AES and later ones get the same id: then nv_exit's one
+ * appl_exit ends the registration. XaAES kills a process that calls
+ * appl_exit a second time, MyAES counts the calls */
 short __real_mt_appl_init(short *global);
 short __wrap_mt_appl_init(short *global);
 
@@ -2629,10 +2567,10 @@ short __wrap_mt_appl_init(short *global) {
 	return apid;
 }
 
-/* CF-Lib's parts of exit_gem() but appl_exit, which SDL does */
+/* CF-Lib's parts of exit_gem() but appl_exit, which nv_exit() does */
 void exit_userdef(void);
 
-/* Called before SDL_Quit, while sz81 is still registered with the AES:
+/* Called before nv_exit(), while sz81 is still registered with the AES:
  * undoes init_app and our rsrc_load */
 void atari_gem_exit(void) {
 	if (!cf_inited) return;
@@ -2646,45 +2584,44 @@ void atari_gem_exit(void) {
 	exit_userdef();
 }
 
+/* The first call: CF-Lib, the resource file, the menu bar and the keyboard */
+static void gem_init(void) {
+	/* CF-Lib's globals, VDI workstation and user objects. Its appl_init
+	 * gets nv_init()'s id (see __wrap_mt_appl_init) */
+	init_app(NULL);
+	cf_inited = TRUE;
+	rsc_loaded = rsrc_load("sz81.rsc") != 0;
+	if (!rsc_loaded)
+		form_alert(1, "[3][sz81.rsc is missing. It belongs|"
+			"next to the program. sz81 runs|without its menu bar.][  OK  ]");
+	/* Under a multitasking AES: our name in the application list, and
+	 * AP_TERM is understood */
+	if (_AESnumapps != 1)
+		menu_register(gl_apid, rsc_loaded ? rs(FS_APPNAME) : "  sz81 Emulator");
+	if (_AESversion >= 0x400)
+		shel_write(SWM_NEWMSG, NM_APTERM, 0, NULL, NULL);
+	if (rsc_loaded) {
+		menu_build();
+		if (menu_bar(menu, MENU_INSTALL) > 0) {
+			menu_shown = TRUE;
+			atexit(menu_hide);
+		}
+	}
+	nv_set_message_hook(gem_message);
+	nv_set_button_hook(button_hook);
+	ikbd_install();
+	js_defaults();
+}
+
 void atari_poll(void) {
-	static int state = -1;	/* -1 = first call, 0 = nothing to do, 1 = GEM */
+	static int started;
 	int item;
 
-	if (state < 0) {
-		state = atari_gem_driver();
-		if (state) {
-			/* CF-Lib's globals, VDI workstation and user objects. Its
-			 * appl_init gets SDL's id (see __wrap_mt_appl_init) */
-			init_app(NULL);
-			cf_inited = TRUE;
-			rsc_loaded = rsrc_load("sz81.rsc") != 0;
-			if (!rsc_loaded)
-				form_alert(1, "[3][sz81.rsc is missing. It belongs|"
-					"next to the program. sz81 runs|without its menu bar.][  OK  ]");
-			/* Under a multitasking AES: our name in the application list,
-			 * and AP_TERM is understood (SDL's GEM driver quits on it) */
-			if (_AESnumapps != 1)
-				menu_register(gl_apid, rsc_loaded ? rs(FS_APPNAME) : "  sz81 Emulator");
-			if (_AESversion >= 0x400)
-				shel_write(SWM_NEWMSG, NM_APTERM, 0, NULL, NULL);
-		}
-		if (state && rsc_loaded && SDL_AtariGem_SetMessageHook) {
-			menu_build();
-			if (menu_bar(menu, MENU_INSTALL) > 0) {
-				menu_shown = TRUE;
-				atexit(menu_hide);
-			}
-			SDL_AtariGem_SetMessageHook(gem_message);
-			idle_aes = TRUE;
-			if (SDL_AtariGem_SetButtonHook)
-				SDL_AtariGem_SetButtonHook(button_hook);
-		}
-		if (state && ikbd_install())
-			SDL_SetEventFilter(drop_sdl_keys);
-		if (state) js_defaults();
+	if (!started) {
+		started = TRUE;
+		gem_init();
 	}
 	atari_sound_poll();		/* also when a frame leaves no idle time */
-	if (!state) return;
 
 	if (hook_active) ikbd_pump();
 	kb_check_machine();
@@ -2711,7 +2648,6 @@ char *atari_file_request(const char *title) {
 	static char fname[256];
 	char path[256], name[64] = "", *p;
 	short button = 0, ok;
-	int gem = atari_gem_driver();
 	SDL_Event event;
 
 	/* fsel wants a DOS path ending in a wildcard */
@@ -2721,12 +2657,9 @@ char *atari_file_request(const char *title) {
 	if (p > path && p[-1] != '\\') *p++ = '\\';
 	strcpy(p, zx80 ? "*.O" : "*.P");
 
-	if (!gem) SDL_QuitSubSystem(SDL_INIT_VIDEO);
 	wait_keys_released();
 	flush_keys();
 
-	/* SDL shows the mouse again on its way out; showing it once more would
-	 * leave it drawn while the selector paints, smearing stale pixels */
 	wind_update(BEG_UPDATE);
 	graf_mouse(ARROW, NULL);
 	atari_sound_hush();
@@ -2736,14 +2669,6 @@ char *atari_file_request(const char *title) {
 	else
 		ok = fsel_input(path, name, &button);
 	wind_update(END_UPDATE);
-
-	if (!gem) {
-		if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
-			fprintf(stderr, "%s: Cannot restart video: %s\n", __func__, SDL_GetError());
-			exit(1);
-		}
-		sdl_video_setmode();
-	}
 
 	/* Keys and buttons were released while the AES had the IKBD */
 	keyboard_buffer_reset(TRUE, 0, 0);
@@ -2765,107 +2690,6 @@ char *atari_file_request(const char *title) {
 
 	return fname;
 }
-
-#ifndef SZ81_NATIVE	/* Chroma screenshots from the SDL surface */
-/***************************************************************************
- * PNG screenshots                                                         *
- ***************************************************************************/
-/* A plain 24-bit RGB PNG made with zlib. The rows are compressed one at a
- * time into IDAT chunks, so even a big window needs only small buffers.
- * deflate gets a 4 KB window and memLevel 5: about 32 KB of RAM instead of
- * the 260 KB the defaults take, and the files grow by only a few percent. */
-
-static void png_be32(unsigned char *p, unsigned long v) {
-	p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;
-}
-
-static int png_chunk(FILE *fp, const char *type, const unsigned char *data, unsigned long len) {
-	unsigned char head[8], crc[4];
-	unsigned long sum;
-
-	png_be32(head, len);
-	memcpy(head + 4, type, 4);
-	sum = crc32(0L, head + 4, 4);
-	if (len) sum = crc32(sum, data, len);
-	png_be32(crc, sum);
-	return fwrite(head, 8, 1, fp) == 1 && (!len || fwrite(data, len, 1, fp) == 1) &&
-		fwrite(crc, 4, 1, fp) == 1;
-}
-
-static Uint32 png_pixel(SDL_Surface *s, int x, int y) {
-	Uint8 *p = (Uint8 *)s->pixels + y * s->pitch + x * s->format->BytesPerPixel;
-
-	switch (s->format->BytesPerPixel) {
-		case 1: return *p;
-		case 2: return *(Uint16 *)p;
-		case 4: return *(Uint32 *)p;
-	}
-	return 0;
-}
-
-/* On exit: returns 0 on success else -1 */
-
-int atari_save_png(SDL_Surface *surface, const char *filename) {
-	static const unsigned char signature[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
-	unsigned char ihdr[13], out[16384], *row;
-	int x, y, w = surface->w, h = surface->h, ok, flush;
-	z_stream z;
-	FILE *fp;
-
-	if ((row = malloc(1 + 3 * w)) == NULL) return -1;
-	if ((fp = fopen(filename, "wb")) == NULL) {
-		free(row);
-		return -1;
-	}
-	png_be32(ihdr, w);
-	png_be32(ihdr + 4, h);
-	ihdr[8] = 8;	/* bits per channel */
-	ihdr[9] = 2;	/* RGB */
-	ihdr[10] = ihdr[11] = ihdr[12] = 0;
-	ok = fwrite(signature, 8, 1, fp) == 1 && png_chunk(fp, "IHDR", ihdr, 13);
-
-	memset(&z, 0, sizeof(z));
-	ok = ok && deflateInit2(&z, Z_DEFAULT_COMPRESSION, Z_DEFLATED,
-		12, 5, Z_DEFAULT_STRATEGY) == Z_OK;
-	if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
-	for (y = 0; ok && y < h; y++) {
-		row[0] = 0;	/* no filter */
-		for (x = 0; x < w; x++)
-			SDL_GetRGB(png_pixel(surface, x, y), surface->format,
-				&row[1 + 3 * x], &row[2 + 3 * x], &row[3 + 3 * x]);
-		z.next_in = row;
-		z.avail_in = 1 + 3 * w;
-		flush = y == h - 1 ? Z_FINISH : Z_NO_FLUSH;
-		do {
-			z.next_out = out;
-			z.avail_out = sizeof(out);
-			if (deflate(&z, flush) == Z_STREAM_ERROR) ok = FALSE;
-			if (sizeof(out) - z.avail_out)
-				ok = ok && png_chunk(fp, "IDAT", out, sizeof(out) - z.avail_out);
-		} while (ok && (z.avail_in || (flush == Z_FINISH && z.avail_out == 0)));
-	}
-	if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
-	deflateEnd(&z);
-	ok = ok && png_chunk(fp, "IEND", NULL, 0);
-	ok = (fclose(fp) == 0) && ok;
-	free(row);
-	if (!ok) remove(filename);
-	return ok ? 0 : -1;
-}
-#endif
-
-/***************************************************************************
- * Audio                                                                   *
- ***************************************************************************/
-/* SDL's XBIOS sound driver (Falcon, ARAnyM) only counts itself available
- * when it can take the sound lock, which another program holds for as long
- * as it uses the sound (also while paused), and SDL looks for a driver only
- * at SDL_Init. Look again before opening, so the sound can be chosen again
- * once the other program has quit. */
-
-
-/* When SDL_OpenAudio fails, say why */
-
 
 /***************************************************************************
  * Palettes                                                                *
