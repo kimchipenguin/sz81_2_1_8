@@ -1,17 +1,14 @@
-/* unit_test.c - the BMP loader against SDL's, the PNG writer against its
+/* unit_test.c - the BMP loader, the PNG writer against its
  * input. Run from the project folder (it reads data/) with a scratch
  * folder as argument. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
-#include <SDL/SDL.h>
 #include "pic.h"
 #include "pngmono.h"
 #include "chroma.h"
 #include "emu_sound.h"
-
-#undef main
 
 static int bad;
 
@@ -61,29 +58,27 @@ static unsigned long be32(const unsigned char *p) {
 	return (unsigned long)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
 }
 
-static void bmp(const char *name) {
-	SDL_Surface *s = SDL_LoadBMP(name);
+/* A checksum of what the loader makes of a file (size, palette, pixels);
+ * the values are what SDL_LoadBMP gave for the same files */
+static void bmp(const char *name, unsigned long want) {
 	PIC p;
-	int x, y, diff = 0;
+	unsigned long h = 5381;
+	int i;
 
-	if (!s || pic_load_bmp8(name, &p)) {
+	if (pic_load_bmp8(name, &p)) {
 		printf("%s: cannot load\n", name);
 		bad++;
 		return;
 	}
-	if (p.w != s->w || p.h != s->h || p.ncolors != s->format->palette->ncolors) diff = -1;
-	for (y = 0; !diff && y < p.h; y++)
-		for (x = 0; x < p.w; x++) {
-			int c = ((unsigned char *)s->pixels)[y * s->pitch + x];
-			SDL_Color *k = &s->format->palette->colors[c];
-
-			if (p.pixels[y * p.w + x] != c || p.colors[c].r != k->r ||
-				p.colors[c].g != k->g || p.colors[c].b != k->b)
-				diff++;
-		}
-	if (diff) { printf("%s: differs from SDL (%d)\n", name, diff); bad++; }
+	h = (h * 33) ^ p.w; h = (h * 33) ^ p.h; h = (h * 33) ^ p.ncolors;
+	for (i = 0; i < p.ncolors; i++) {
+		h = (h * 33) ^ p.colors[i].r; h = (h * 33) ^ p.colors[i].g; h = (h * 33) ^ p.colors[i].b;
+	}
+	for (i = 0; i < p.w * p.h; i++) h = (h * 33) ^ p.pixels[i];
+	h &= 0xffffffffUL;
+	if (getenv("BMP_SUMS")) printf("%s 0x%08lxUL\n", name, h);
+	else if (h != want) { printf("%s: checksum %08lx, not %08lx\n", name, h, want); bad++; }
 	pic_free(&p);
-	SDL_FreeSurface(s);
 }
 
 static void png(const char *dir) {
@@ -170,10 +165,10 @@ static void chroma(void) {
 
 int main(int argc, char *argv[]) {
 	chroma();
-	bmp("data/sz81.bmp");		/* 4 bit */
-	bmp("data/kbzx80.bmp");
-	bmp("data/kbzx81.bmp");
-	bmp("data/zx81.bmp");
+	bmp("data/sz81.bmp", 0x09bf43d6UL);		/* 4 bit */
+	bmp("data/kbzx80.bmp", 0x3c8dd14bUL);
+	bmp("data/kbzx81.bmp", 0x2636c1fdUL);
+	bmp("data/zx81.bmp", 0x5432a64fUL);
 	png(argc > 1 ? argv[1] : ".");
 	sound();
 	printf("unit tests: %d bad\n", bad);

@@ -1,6 +1,0 @@
-ms a frame, 32 planes   (20.0 = 50 a second)
-zoom  scale+blit  blit  8 rows  fv+vro
-1          0.3     0.3     0.0  -
-1 +3 pixels    0.3
-2          1.5     1.2     0.0  -
-3          3.5     2.8     0.1  -
