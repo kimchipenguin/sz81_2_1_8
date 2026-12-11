@@ -108,9 +108,12 @@ only faster:
 | ST 68000, 8 MHz         | 183 s  | 30 s     |
 
 (Hatari, `atari/bench.c`; the ST figures are twice a 50-frame run.) The
-ZX80 and the FireBee build use the C core. `atari/z80test.c` checks the two
-cores against each other: every op of every prefix from random states, then
-whole frames.
+display of QS UDG characters, CHR$128 and WRX hi-res is fast as well (on
+the Falcon, 100 frames of Mine81 with UDG: 121 s before, 15 s now); Chroma
+81 colours still take the slow way. The ZX80 and the FireBee build use the
+C core. `atari/z80test.c` checks the two cores against each other: every
+op of every prefix from random states, then whole frames, also with a
+program loaded and with each display mode.
 
 The test net for the Mac (`test/host_test.sh`, see `test/readme.txt`) needs
 only the C compiler and zlib.

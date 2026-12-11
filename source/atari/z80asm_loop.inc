@@ -436,31 +436,70 @@ z_dispnop:
 	tst.w	%d0
 	beq	z_disp1
 	move.w	%d0,%d1			| steps
-	| the character generator: plain characters only
+	| Where the bytes come from (as zx81_display()): z_bbase = the table,
+	| z_binv = what inverse characters add to the index; -1: WRX
 	moveq	#0,%d0
 	move.b	_i,%d0
+	clr.w	z_binv
 	cmp.b	#0x20,%d0
-	bcs.s	1f
+	bcs.s	5f
 	cmp.b	#0x40,%d0
-	bcc	z_disp1
+	bcc.s	6f
 	tst.b	_LowRAM
-	beq	z_disp1
+	beq.s	6f
 	tst.b	_useWRX
-	bne	z_disp1
+	bne.s	6f
+	| characters from 2000h-3FFFh; CHR$128: odd I above 20h, inverse
+	| characters have their own 64
 	tst.b	_chr128
-	beq.s	1f
+	beq.s	7f
 	cmp.b	#0x20,%d0
-	bls.s	1f
+	bls.s	7f
 	btst	#0,%d0
-	bne	z_disp1
-1:	tst.b	_UDGEnabled
-	bne	z_disp1
-	movem.l	%d3-%d5/%d7/%a3-%a4/%a6,-(%sp)
-	| a6 = mem + (i & 0xfe) << 8 + rowcounter
-	and.b	#0xfe,%d0
+	beq.s	7f
+	move.w	#0x200,z_binv
+	bra.s	7f
+5:	| QS UDG: I = 1Eh or 1Fh reads 1E00h-1FFFh, which the UDG RAM
+	| replaces (8400h-85FFh, inverse 8600h-87FFh)
+	tst.b	_UDGEnabled
+	beq.s	7f
+	cmp.b	#0x1e,%d0
+	bcs.s	7f
+	movem.l	%d1/%a0-%a1,-(%sp)
+	jsr	_udg_mem
+	movem.l	(%sp)+,%d1/%a0-%a1
+	add.l	#0x8400,%d0
+	move.l	%d0,z_bbase
+	move.w	#0x200,z_binv
+	bra.s	8f
+6:	| no characters: WRX reads (I << 8) | (R & 80h) | (R + step) & 7Fh;
+	| without WRX the byte is FFh (one at a time)
+	tst.b	_useWRX
+	beq	z_disp1
 	lsl.w	#8,%d0
-	add.l	_rowcounter,%d0
-	lea	(%a5,%d0.l),%a6
+	tst.b	_r
+	bpl.s	1f
+	or.w	#0x80,%d0
+1:	add.l	%a5,%d0
+	move.l	%d0,z_bbase
+	move.w	#-1,z_binv
+	bra.s	8f
+7:	and.b	#0xfe,%d0
+	lsl.w	#8,%d0
+	add.l	%a5,%d0
+	move.l	%d0,z_bbase
+8:	movem.l	%d3-%d5/%d7/%a3-%a4/%a6,-(%sp)
+	| characters: a6 = the table + rowcounter, d7 = z_binv; WRX: a6 = the
+	| table, d7 = R (for the low 7 bits)
+	move.l	z_bbase,%a6
+	move.w	z_binv,%d7
+	bpl.s	1f
+	move.w	%d6,%d7
+	lsr.w	#8,%d7
+	bra.s	2f
+1:	move.l	_rowcounter,%d0
+	adda.l	%d0,%a6
+2:
 	| steps before the window (d4), in it (d5)
 	moveq	#0,%d4
 	moveq	#0,%d5
@@ -472,14 +511,14 @@ z_dispnop:
 	move.l	%a1,%d0
 	add.l	%d0,%d0
 	add.l	z_rxbase,%d0		| RasterX
-	move.l	_startX,%d7
-	sub.l	%d0,%d7
+	move.l	_startX,%d2
+	sub.l	%d0,%d2
 	ble.s	2f
-	addq.l	#7,%d7
-	lsr.l	#3,%d7
-	move.w	%d7,%d4			| skip
-	lsl.l	#3,%d7
-	add.l	%d7,%d0			| RasterX of the first drawn byte
+	addq.l	#7,%d2
+	lsr.l	#3,%d2
+	move.w	%d2,%d4			| skip
+	lsl.l	#3,%d2
+	add.l	%d2,%d0			| RasterX of the first drawn byte
 2:	move.l	_endX,%d5
 	sub.l	%d0,%d5
 	bgt.s	4f
@@ -494,6 +533,8 @@ z_dispnop:
 	move.l	_scrnbmp_new,%a4
 	adda.l	%d0,%a4
 3:	lea	-0x8000(%a0),%a3	| op at mem + (pc & 7FFFh)
+	tst.w	z_binv
+	bmi	z_wburst
 z_burst:
 	move.b	(%a3),%d2
 	btst	#6,%d2
@@ -509,6 +550,41 @@ z_burst:
 	moveq	#0x3f,%d0
 	and.b	%d2,%d0
 	lsl.w	#3,%d0
+	tst.b	%d2
+	bpl.s	5f
+	add.w	%d7,%d0
+	move.b	(%a6,%d0.w),%d0
+	not.b	%d0
+	bra.s	2f
+5:	move.b	(%a6,%d0.w),%d0
+2:	tst.w	%d3
+	bne.s	4f
+	move.b	%d0,(%a4)+
+	bra.s	3f
+4:	and.w	#0xff,%d0
+	ror.w	%d3,%d0
+	or.b	%d0,(%a4)+
+	move.w	%d0,-(%sp)
+	move.b	(%sp)+,(%a4)
+3:	subq.w	#1,%d1
+	bne.s	z_burst
+	bra.s	z_burst_end
+
+| the same for WRX: the byte at a6 + (R & 7Fh), R one up a step
+z_wburst:
+	move.b	(%a3),%d2
+	btst	#6,%d2
+	bne.s	z_burst_end
+	addq.l	#1,%a3
+	tst.w	%d4
+	beq.s	1f
+	subq.w	#1,%d4
+	bra.s	3f
+1:	tst.w	%d5
+	beq.s	3f
+	subq.w	#1,%d5
+	moveq	#0x7f,%d0
+	and.w	%d7,%d0
 	move.b	(%a6,%d0.w),%d0
 	tst.b	%d2
 	bpl.s	2f
@@ -522,8 +598,9 @@ z_burst:
 	or.b	%d0,(%a4)+
 	move.w	%d0,-(%sp)
 	move.b	(%sp)+,(%a4)
-3:	subq.w	#1,%d1
-	bne.s	z_burst
+3:	addq.w	#1,%d7
+	subq.w	#1,%d1
+	bne.s	z_wburst
 z_burst_end:
 	move.l	%a3,%d0
 	sub.l	%a0,%d0
@@ -1213,6 +1290,8 @@ z_reload:
 	.even
 z_tbase:	.ds.l	1
 z_tleft:	.ds.l	1		| TSMAX - z_tbase
+z_bbase:	.ds.l	1		| display burst: the table
+z_binv:		.ds.w	1		| its offset for inverse, -1: WRX
 z_rxbase:	.ds.l	1
 z_bc2:		.ds.w	1
 z_de2:		.ds.w	1

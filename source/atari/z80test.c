@@ -7,7 +7,7 @@
  * prints hashes of the whole machine and the screen (compare two runs).
  *
  * usage: z80test [states per op] [ramsize]
- *        z80test frames <n> <c|asm>
+ *        z80test frames <n> <c|asm> [file.p [udg|chr128|wrx|chroma]]
  *
  * Under Hatari --auto (no command line) the arguments come from
  * Z80TEST.ARG and the output goes to Z80TEST.LOG, ending with "done".
@@ -37,22 +37,27 @@ extern int LastInstruction, NMI_generator, VSYNC_state, HSYNC_state;
 extern int SYNC_signal, psync, hsync_pending, nmi_pending, hsync_counter;
 extern int RasterX, RasterY, rowcounter, sync_len;
 extern unsigned long frames;
-extern unsigned char *const scrnbmp;
+extern unsigned char *const scrnbmp, *const scrnbmpc;
 extern void setDisplayBoundaries(void);
 
 static long frames_wanted = 100, frames_done;
 
 void update_scrn(void) { }
 
+#include "testprog.c"
+
 void check_events(void)
 {
 	if (++frames_done >= frames_wanted)
 		interrupted = INTERRUPT_EMULATOR_EXIT;
+	if (pfile)
+		type_load(frames_done);
+	if (dmode && frames_done == 400)
+		switch_display();
 }
 
 void delay_ms(uint32_t ms) { signal_int_flag = 1; }
 void atari_idle(int ms) { signal_int_flag = 1; }
-int load_file(int parameter, int method) { return 1; }
 int save_file(int parameter, int method) { return 1; }
 int filetype_casecmp(char *filename, char *filetype) { return 1; }
 int audio_init(int freq, int *stereo, int *sixteenbit) { return 1; }
@@ -234,12 +239,28 @@ static void run_frames(long n, int core_c, unsigned long *mh, unsigned long *sh)
 	frames_wanted = n;
 	frames_done = 0;
 	interrupted = 0;
+	restore_display();
 	z80_reset();
 	initmem();
 	z80_core_c = core_c;
 	mainloop();
 	*mh = machine_hash();
 	*sh = hash(scrnbmp, disp.length);
+	if (chromamode)
+		*sh ^= hash(scrnbmpc, disp.length) * 3;
+}
+
+static void dump_screen(const char *name)
+{
+	FILE *f = fopen(name, "wb");
+	int y;
+
+	if (!f)
+		return;
+	fprintf(f, "P4\n%d %d\n", disp.width, disp.height);
+	for (y = 0; y < disp.height; y++)
+		fwrite(scrnbmp + y * disp.stride_byte, 1, disp.width / 8, f);
+	fclose(f);
 }
 
 static int load(const char *name, unsigned char *buf, size_t len)
@@ -261,7 +282,7 @@ static int load(const char *name, unsigned char *buf, size_t len)
 int main(int argc, char *argv[])
 {
 	int per = 4;
-	static char line[80], *av[4];
+	static char line[80], *av[6];
 	FILE *fa;
 
 	/* under Hatari --auto: arguments from Z80TEST.ARG, output to Z80TEST.LOG */
@@ -270,7 +291,7 @@ int main(int argc, char *argv[])
 		av[argc++] = "z80test";
 		if (fgets(line, sizeof line, fa)) {
 			char *t = strtok(line, " \r\n");
-			while (t && argc < 4) {
+			while (t && argc < 6) {
 				av[argc++] = t;
 				t = strtok(NULL, " \r\n");
 			}
@@ -301,6 +322,12 @@ int main(int argc, char *argv[])
 		long nf = atol(argv[2]), step;
 		int core_c = !strcmp(argv[3], "c");
 
+		if (argc > 4)
+			pfile = argv[4];
+		if (argc > 5)
+			dmode = argv[5];
+		save_display();
+
 		for (step = nf / 5; step <= nf; step += nf / 5) {
 			run_frames(step, core_c, &mh, &sh);
 			printf("%5ld frames %s: machine %08lx screen %08lx\n", step,
@@ -312,6 +339,7 @@ int main(int argc, char *argv[])
 				tstates, frames, hsync_counter, RasterX, RasterY, rowcounter, sync_len,
 				NMI_generator, VSYNC_state, HSYNC_state, hsync_pending, psync);
 		}
+		dump_screen("Z80TEST.PBM");
 		printf("done\n");
 		return 0;
 	}

@@ -6,7 +6,11 @@
  * to a real ZX81/ZX80 (50 frames per second).  The final screen bitmap
  * is written to BENCH.PBM so the emulation can be checked visually.
  *
- * usage: bench [frames] [zx80]
+ * usage: bench [frames] [zx80 | file.p [udg|chr128|wrx|chroma]]
+ *
+ * With a .p file the keys type LOAD "" from frame 200 and RUN from frame
+ * 300, a display mode switches on at frame 400 (see testprog.c); the time
+ * is taken over the frames after 350 (after 400 with a mode).
  *
  * build, in source/ (C core):
  *   m68k-atari-mint-gcc -m68000 -O2 -fomit-frame-pointer -fcommon -I. \
@@ -31,7 +35,10 @@
 extern void mainloop(void);
 extern void setDisplayBoundaries(void);
 
-static long frames_wanted = 100, frames_done;
+static long frames_wanted = 100, frames_done, frames_from;
+static clock_t t0;
+
+#include "testprog.c"
 
 /* Front-end hooks the core calls */
 void update_scrn(void) { }
@@ -40,6 +47,13 @@ void check_events(void)
 {
 	if (++frames_done >= frames_wanted)
 		interrupted = INTERRUPT_EMULATOR_EXIT;
+	if (pfile) {
+		type_load(frames_done);
+		if (frames_done == frames_from)
+			t0 = clock();
+	}
+	if (dmode && frames_done == 400)
+		switch_display();
 }
 
 /* frame_pause() spins on this until the timer says the next frame is due;
@@ -47,7 +61,6 @@ void check_events(void)
 void delay_ms(uint32_t ms) { signal_int_flag = 1; }
 void atari_idle(int ms) { signal_int_flag = 1; }
 
-int load_file(int parameter, int method) { return 1; }
 int save_file(int parameter, int method) { return 1; }
 int filetype_casecmp(char *filename, char *filetype) { return 1; }
 int audio_init(int freq, int *stereo, int *sixteenbit) { return 1; }
@@ -85,12 +98,21 @@ static void dump_screen(const char *name)
 
 int main(int argc, char *argv[])
 {
-	clock_t t0, t1;
+	clock_t t1;
 	long hundredths;
 
 	if (argc > 1)
 		frames_wanted = atol(argv[1]);
 	zx80 = argc > 2 && !strcmp(argv[2], "zx80");
+	if (argc > 2 && !zx80) {
+		pfile = argv[2];
+		frames_from = 350;
+		if (argc > 3) {
+			dmode = argv[3];
+			frames_from = 400;
+		}
+		frames_wanted += frames_from;
+	}
 
 	emulator.model = &zx80;
 	emulator.wrx = HIRESWRX;
@@ -114,6 +136,7 @@ int main(int argc, char *argv[])
 	hundredths = (long)(t1 - t0) * 100 / CLOCKS_PER_SEC;
 	if (hundredths < 1)
 		hundredths = 1;
+	frames_done -= frames_from;
 	printf("%ld frames in %ld.%02ld s\n", frames_done, hundredths / 100, hundredths % 100);
 	/* real machine: 50 frames/s -> percent = frames * 200 / hundredths */
 	printf("speed: %ld.%ld%% of real time\n",
