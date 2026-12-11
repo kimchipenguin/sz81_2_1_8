@@ -141,11 +141,11 @@ int nosync_lines = 0;
 bool vsyncFound = false;
 
 /* Variables to be recreated after loading state through call to setDisplayBoundaries() */
-static int dest;
+int dest;
 static int adjustStartX=0;
 static int adjustStartY=0;
-static int startX = 0;
-static int startY = 0;
+int startX = 0;
+int startY = 0;
 static int syncX = 0;
 int endX = 0;
 int endY = 0;
@@ -156,7 +156,7 @@ int endY = 0;
 static unsigned char scrnbmp_new_base[((DISPLAY_F_WIDTH >> 3) + DISPLAY_PADDING) * DISPLAY_F_HEIGHT]; /* written */
 static unsigned char scrnbmp_base[((DISPLAY_F_WIDTH >> 3) + DISPLAY_PADDING) * DISPLAY_F_HEIGHT];     /* displayed */
 
-static unsigned char *const scrnbmp_new = scrnbmp_new_base + DISPLAY_PADDING;
+unsigned char *const scrnbmp_new = scrnbmp_new_base + DISPLAY_PADDING;
 unsigned char *const scrnbmp = scrnbmp_base + DISPLAY_PADDING;
 
 /* chroma */
@@ -448,7 +448,240 @@ void mainloop()
       framewait = 1;
   }
 
+#ifdef Z80_ASM
+  zx80 ? zx80_loop() : z80_core_c ? zx81_loop() : zx81_asm_loop();
+#else
   zx80 ? zx80_loop() : zx81_loop();
+#endif
+}
+
+/* Draw the display byte for the op the CPU sees as a NOP (ZX81) */
+static inline void zx81_display(void)
+{
+  if ((RasterX >= startX) &&
+      (RasterX < endX) &&
+      (RasterY >= startY) &&
+      (RasterY < endY))
+  {
+    unsigned char v;
+    int addr;
+
+    if ((i < 0x20) || ((i < 0x40) && LowRAM && (!useWRX)))
+    {
+      if (!(chr128 && (i > 0x20) && (i & 1)))
+        addr = ((i & 0xfe) << 8) | ((op & 0x3f) << 3) | rowcounter;
+      else
+        addr = ((i & 0xfe) << 8) | ((((op & 0x80) >> 1) | (op & 0x3f)) << 3) | rowcounter;
+
+      if (UDGEnabled && (addr >= 0x1E00) && (addr < 0x2000))
+      {
+        v = udg_mem()[addr + ((op & 0x80) ? 0x6800 : 0x6600)];
+      }
+      else
+      {
+        v = mem[addr];
+      }
+    }
+    else if (useWRX)
+    {
+      v = mem[(i << 8) | (r & 0x80) | (radjust & 0x7f)];
+    }
+    else
+    {
+      v = 0xff;
+    }
+    v = (op & 0x80) ? ~v : v;
+
+    if (chromamode)
+    {
+      int k = (dest + RasterX) >> 3;
+      scrnbmpc_new[k] = (chromamode & 0x10) ? fetch(pc) : fetch(0xc000 | ((((op & 0x80) >> 1) | (op & 0x3f)) << 3) | rowcounter);
+      scrnbmp_new[k] = v;
+    }
+    else
+    {
+      int k = dest + RasterX;
+      int kh = k >> 3;
+      int kl = k & 7;
+
+      if (kl)
+      {
+        scrnbmp_new[kh++] |= (v >> kl);
+        scrnbmp_new[kh] = (v << (8 - kl));
+      }
+      else
+      {
+        scrnbmp_new[kh] = v;
+      }
+    }
+  }
+}
+
+/* Advance the ULA's sync and line state by ts tstates (ZX81) */
+static inline void zx81_sync(void)
+{
+  // Determine changes to sync state
+  int states_remaining = ts;
+  int since_hstart = 0;
+  int tswait = 0;
+  int tstate_inc;
+
+  /* Fast path (same result as the loop below, which only matters near a
+     scanline boundary): no HSYNC or VSYNC running or pending, the sync
+     signal stays high and the line counter does not reach HLEN. Then
+     nothing but the two counters changes. */
+  if (SYNC_signal && psync && !hsync_pending && !HSYNC_state && !VSYNC_state &&
+      hsync_counter + (int)ts < HLEN)
+  {
+    hsync_counter += (int)ts;
+    RasterX += (int)ts << 1;
+    states_remaining = 0;
+  }
+  else do
+  {
+    tstate_inc = states_remaining > MAX_JMP ? MAX_JMP: states_remaining;
+    states_remaining -= tstate_inc;
+
+    hsync_counter+=tstate_inc;
+    RasterX += (tstate_inc<<1);
+
+    if (hsync_counter >= HLEN)
+    {
+        hsync_counter -= HLEN;
+        hsync_pending = 1;
+    }
+
+    // Start of HSYNC, and NMI if enabled
+    if ((hsync_pending == 1) && (hsync_counter >= HSYNC_START))
+    {
+      if (NMI_generator)
+      {
+        nmi_pending = 1;
+        if (ts==4)
+        {
+          tswait = 14 + (3 - states_remaining - (hsync_counter - HSYNC_START));
+        }
+        else
+        {
+          tswait = 14;
+        }
+        states_remaining += tswait;
+        ts += tswait;
+        tstates += tswait;
+      }
+
+      HSYNC_state = 1;
+      since_hstart = hsync_counter - HSYNC_START + 1;
+
+      if (VSYNC_state || rowcounter_hold)
+      {
+        rowcounter = 0;
+        rowcounter_hold = false;
+      }
+      else
+      {
+        rowcounter++;
+        rowcounter &= 7;
+      }
+      hsync_pending = 2;
+    }
+
+    // end of HSYNC
+    if ((hsync_pending == 2) && (hsync_counter >= HSYNC_END))
+    {
+      HSYNC_state = 0;
+      hsync_pending = 0;
+    }
+
+    // NOR the vertical and horizontal SYNC states to create the SYNC signal
+    SYNC_signal = (VSYNC_state || HSYNC_state) ? 0 : 1;
+    checksync(since_hstart ? since_hstart : MAX_JMP);
+    since_hstart = 0;
+  }
+  while (states_remaining);
+}
+
+/* What an IN or OUT did to the ULA, after the op (ZX81) */
+static inline void zx81_after_io(void)
+{
+  switch(LastInstruction)
+  {
+    case LASTINSTOUTFD:
+      NMI_generator = 0;
+      anyout();
+    break;
+
+    case LASTINSTOUTFE:
+      NMI_generator = 1;
+      anyout();
+    break;
+
+    case LASTINSTINFE:
+      if (!NMI_generator)
+      {
+        if (VSYNC_state == 0)
+        {
+          VSYNC_state = 1;
+          vsync_raise();
+        }
+      }
+      LastInstruction = LASTINSTNONE;
+    break;
+
+    case LASTINSTOUTFF:
+      anyout();
+    break;
+  }
+}
+
+/* End of frame and the emulator's UI requests (ZX81); TRUE: leave the loop */
+static inline int zx81_frame(void)
+{
+  if (tstates >= tsmax)
+  {
+    tstates -= tsmax;
+
+    frames++;
+    frame_pause();
+  }
+
+  /* this isn't used for any sort of Z80 interrupts,
+    * purely for the emulator's UI.
+    */
+  if (interrupted)
+  {
+    if (interrupted == 1)
+    {
+      do_interrupt(); /* also zeroes it */
+    }
+    /* I've added these new interrupt types to support a thorough
+      * emulator reset and to do a proper exit i.e. back to main */
+    else if (interrupted == INTERRUPT_EMULATOR_RESET ||
+              interrupted == INTERRUPT_EMULATOR_EXIT)
+    {
+      return 1;
+    }
+    else /* must be 2 */
+    {
+      /* a kludge to let us do a reset */
+      interrupted = 0;
+      a = f = b = c = d = e = h = l = a1 = f1 = b1 = c1 = d1 = e1 = h1 = l1 = i = iff1 = iff2 = im = r = 0;
+      ixoriy = new_ixoriy = 0;
+      ix = iy = sp = pc = 0;
+      tstates = radjust = 0;
+      RasterX = 0;
+      RasterY = 0;
+      dest = disp.offset + (adjustStartY * disp.stride_bit) + adjustStartX;
+      psync = 1;
+      sync_len = 0;
+
+      /* ULA */
+      NMI_generator = 0;
+      hsync_pending = 0;
+      VSYNC_state = HSYNC_state = 0;
+    }
+  }
+  return 0;
 }
 
 void zx81_loop(void)
@@ -478,63 +711,8 @@ void zx81_loop(void)
 
       if (((pc & 0x8000) && (!m1not || (pc & 0x4000)) && !(op & 0x40)))
       {
-        if ((RasterX >= startX) &&
-            (RasterX < endX) &&
-            (RasterY >= startY) &&
-            (RasterY < endY))
-        {
-          unsigned char v;
-          int addr;
+        zx81_display();
 
-          if ((i < 0x20) || ((i < 0x40) && LowRAM && (!useWRX)))
-          {
-            if (!(chr128 && (i > 0x20) && (i & 1)))
-              addr = ((i & 0xfe) << 8) | ((op & 0x3f) << 3) | rowcounter;
-            else
-              addr = ((i & 0xfe) << 8) | ((((op & 0x80) >> 1) | (op & 0x3f)) << 3) | rowcounter;
-
-            if (UDGEnabled && (addr >= 0x1E00) && (addr < 0x2000))
-            {
-              v = mem[addr + ((op & 0x80) ? 0x6800 : 0x6600)];
-            }
-            else
-            {
-              v = mem[addr];
-            }
-          }
-          else if (useWRX)
-          {
-            v = mem[(i << 8) | (r & 0x80) | (radjust & 0x7f)];
-          }
-          else
-          {
-            v = 0xff;
-          }
-          v = (op & 0x80) ? ~v : v;
-
-          if (chromamode)
-          {
-            int k = (dest + RasterX) >> 3;
-            scrnbmpc_new[k] = (chromamode & 0x10) ? fetch(pc) : fetch(0xc000 | ((((op & 0x80) >> 1) | (op & 0x3f)) << 3) | rowcounter);
-            scrnbmp_new[k] = v;
-          }
-          else
-          {
-            int k = dest + RasterX;
-            int kh = k >> 3;
-            int kl = k & 7;
-
-            if (kl)
-            {
-              scrnbmp_new[kh++] |= (v >> kl);
-              scrnbmp_new[kh] = (v << (8 - kl));
-            }
-            else
-            {
-              scrnbmp_new[kh] = v;
-            }
-          }
-        }
         /* The CPU sees a nop - so skip the Z80 emulation loop */
         pc++;
         radjust++;
@@ -546,163 +724,90 @@ void zx81_loop(void)
       {
         ts = z80_op();
 
-        switch(LastInstruction)
-        {
-          case LASTINSTOUTFD:
-            NMI_generator = 0;
-            anyout();
-          break;
-
-          case LASTINSTOUTFE:
-            NMI_generator = 1;
-            anyout();
-          break;
-
-          case LASTINSTINFE:
-            if (!NMI_generator)
-            {
-              if (VSYNC_state == 0)
-              {
-                VSYNC_state = 1;
-                vsync_raise();
-              }
-            }
-            LastInstruction = LASTINSTNONE;
-          break;
-
-          case LASTINSTOUTFF:
-            anyout();
-          break;
-        }
+        zx81_after_io();
       }
     }
 
-    // Determine changes to sync state
-    int states_remaining = ts;
-    int since_hstart = 0;
-    int tswait = 0;
-    int tstate_inc;
+    zx81_sync();
 
-    /* Fast path (same result as the loop below, which only matters near a
-       scanline boundary): no HSYNC or VSYNC running or pending, the sync
-       signal stays high and the line counter does not reach HLEN. Then
-       nothing but the two counters changes. */
-    if (SYNC_signal && psync && !hsync_pending && !HSYNC_state && !VSYNC_state &&
-        hsync_counter + (int)ts < HLEN)
-    {
-      hsync_counter += (int)ts;
-      RasterX += (int)ts << 1;
-      states_remaining = 0;
-    }
-    else do
-    {
-      tstate_inc = states_remaining > MAX_JMP ? MAX_JMP: states_remaining;
-      states_remaining -= tstate_inc;
-
-      hsync_counter+=tstate_inc;
-      RasterX += (tstate_inc<<1);
-
-      if (hsync_counter >= HLEN)
-      {
-          hsync_counter -= HLEN;
-          hsync_pending = 1;
-      }
-
-      // Start of HSYNC, and NMI if enabled
-      if ((hsync_pending == 1) && (hsync_counter >= HSYNC_START))
-      {
-        if (NMI_generator)
-        {
-          nmi_pending = 1;
-          if (ts==4)
-          {
-            tswait = 14 + (3 - states_remaining - (hsync_counter - HSYNC_START));
-          }
-          else
-          {
-            tswait = 14;
-          }
-          states_remaining += tswait;
-          ts += tswait;
-          tstates += tswait;
-        }
-
-        HSYNC_state = 1;
-        since_hstart = hsync_counter - HSYNC_START + 1;
-
-        if (VSYNC_state || rowcounter_hold)
-        {
-          rowcounter = 0;
-          rowcounter_hold = false;
-        }
-        else
-        {
-          rowcounter++;
-          rowcounter &= 7;
-        }
-        hsync_pending = 2;
-      }
-
-      // end of HSYNC
-      if ((hsync_pending == 2) && (hsync_counter >= HSYNC_END))
-      {
-        HSYNC_state = 0;
-        hsync_pending = 0;
-      }
-
-      // NOR the vertical and horizontal SYNC states to create the SYNC signal
-      SYNC_signal = (VSYNC_state || HSYNC_state) ? 0 : 1;
-      checksync(since_hstart ? since_hstart : MAX_JMP);
-      since_hstart = 0;
-    }
-    while (states_remaining);
-
-    if (tstates >= tsmax)
-    {
-      tstates -= tsmax;
-
-      frames++;
-      frame_pause();
-    }
-
-    /* this isn't used for any sort of Z80 interrupts,
-      * purely for the emulator's UI.
-      */
-    if (interrupted)
-    {
-      if (interrupted == 1)
-      {
-        do_interrupt(); /* also zeroes it */
-      }
-      /* I've added these new interrupt types to support a thorough
-        * emulator reset and to do a proper exit i.e. back to main */
-      else if (interrupted == INTERRUPT_EMULATOR_RESET ||
-                interrupted == INTERRUPT_EMULATOR_EXIT)
-      {
-        return;
-      }
-      else /* must be 2 */
-      {
-        /* a kludge to let us do a reset */
-        interrupted = 0;
-        a = f = b = c = d = e = h = l = a1 = f1 = b1 = c1 = d1 = e1 = h1 = l1 = i = iff1 = iff2 = im = r = 0;
-        ixoriy = new_ixoriy = 0;
-        ix = iy = sp = pc = 0;
-        tstates = radjust = 0;
-        RasterX = 0;
-        RasterY = 0;
-        dest = disp.offset + (adjustStartY * disp.stride_bit) + adjustStartX;
-        psync = 1;
-        sync_len = 0;
-
-        /* ULA */
-        NMI_generator = 0;
-        hsync_pending = 0;
-        VSYNC_state = HSYNC_state = 0;
-      }
-    }
+    if (zx81_frame()) return;
   }
 }
+
+#ifdef Z80_ASM
+int z80_core_c = 0;     /* run the ZX81 on the C core (tests) */
+
+/* Helpers for the 68k assembler core (atari/z80asm.S, made by
+ * atari/gen_z80asm.py). It runs the ZX81 loop above itself and calls these
+ * for the rare cases, with tstates, hsync_counter and RasterX up to date
+ * (tstates includes the cycles of the op so far, as in z80_op). */
+
+void asm_sync(int t)
+{
+  ts = t;
+  zx81_sync();
+}
+
+/* the TV's sync checks, for the assembler version of zx81_sync() */
+void asm_checkhsync(int tolchk, int t)
+{
+  ts = t;
+  checkhsync(tolchk);
+}
+
+void asm_checkvsync(int tolchk, int t)
+{
+  ts = t;
+  checkvsync(tolchk);
+}
+
+int asm_frame(void)
+{
+  return zx81_frame();
+}
+
+void asm_display(void)
+{
+  zx81_display();
+}
+
+/* for the TV's new line in asm */
+uint16_t *asm_stride_bit = &disp.stride_bit;
+
+/* IN and OUT see ts of the op before, as in zx81_loop() */
+extern int z_lastts;
+
+unsigned int asm_in(int port)
+{
+  ts = z_lastts;
+  return in(port >> 8, port & 0xff);
+}
+
+unsigned int asm_out(int port, int val)
+{
+  ts = z_lastts;
+  return out(port >> 8, port & 0xff, val);
+}
+
+/* after a whole op that did IN or OUT, t = its tstates */
+void asm_after_io(int t)
+{
+  ts = t;
+  zx81_after_io();
+}
+
+void asm_trap(void)
+{
+  loadAndSaveROM();
+}
+
+/* one op of the C core, for the lockstep test */
+unsigned long z80_c_step(void)
+{
+  op = fetchm(pc);
+  return z80_op();
+}
+#endif
 
 void zx80_loop(void)
 {
@@ -735,7 +840,7 @@ void zx80_loop(void)
 
           if (UDGEnabled && (addr >= 0x1E00) && (addr < 0x2000))
           {
-            v = mem[addr + ((op & 0x80) ? 0x6800 : 0x6600)];
+            v = udg_mem()[addr + ((op & 0x80) ? 0x6800 : 0x6600)];
           }
           else
           {

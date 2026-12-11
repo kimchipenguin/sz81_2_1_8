@@ -32,12 +32,132 @@
 #include "allmain.h"
 #include "atari.h"
 
-unsigned char mem[65536],*helpscrn;
+unsigned char *mem,*helpscrn;
 unsigned char keyports[9]={0xff,0xff,0xff,0xff, 0xff,0xff,0xff,0xff, 0xff};
 
-/* this two work on a per-k basis, so we can support 1k etc. properly */
-unsigned char *memptr[64];
+/* The memory the Z80 sees is one flat 64K image (mem). A 1K page that
+ * mirrors another one holds a copy of it. memphys[] says which page of the
+ * old physical layout (z81's mem[] array, where mirrors shared storage)
+ * each page shows; it is the lowest page that shows the same memory. State
+ * files keep that physical layout. memattr[] says which pages are writable.
+ * wtab[] gives each address its write class (WT_* in z80.h).
+ *
+ * mem is aligned to 64K, so the 68k assembler core can take a Z80 address
+ * from the low word of a host pointer; wtab is the 64K in front of it. */
+unsigned char *mem, *wtab;
+unsigned char memphys[64];
 int memattr[64];
+static unsigned char qsudg[1024];       /* Quicksilva UDG RAM at 8400h */
+static unsigned char memblock[0x30000 + 16];
+
+void mem_setup(void)
+{
+  unsigned long base = (unsigned long)memblock + 0x10000;
+
+  if (mem) return;
+  mem = (unsigned char *)((base + 0xffff) & ~0xffffUL);
+  wtab = mem - 0x10000;
+}
+
+/* copy each page from the page that it mirrors */
+void mem_sync(void)
+{
+  int f;
+
+  for (f = 0; f < 64; f++)
+    if (memphys[f] != f)
+      memcpy(mem + 1024 * f, mem + 1024 * memphys[f], 1024);
+}
+
+/* the Quicksilva UDG RAM is real RAM when 8400h is RAM (32K and more) */
+unsigned char *udg_mem(void)
+{
+  return (memphys[0x21] == 0x21 && memattr[0x21]) ? mem : qsudg - 0x8400;
+}
+
+/* write to every page that shows physical page p */
+static void store_phys(int p, unsigned short off, unsigned char val)
+{
+  int f;
+
+  for (f = 0; f < 64; f++)
+    if (memphys[f] == p)
+      mem[1024 * f + off] = val;
+}
+
+void mem_store_slow(unsigned short x, unsigned char y)
+{
+  if (sound_ay && sound_ay_type == AY_TYPE_QUICKSILVA)
+  {
+    if (x == 0x7fff) ay_reg = y & 15;
+    else if (x == 0x7ffe) sound_ay_write(ay_reg, y);
+  }
+  if (useQSUDG && x >= 0x8400 && x < 0x8800)
+  {
+    udg_mem()[x] = y;
+    UDGEnabled = true;
+  }
+  if (memattr[x >> 10])
+    store_phys(memphys[x >> 10], x & 0x3ff, y);
+}
+
+/* as xz80's store2b: the high byte goes to the next physical byte */
+void mem_store2_slow(unsigned short x, unsigned char hi, unsigned char lo)
+{
+  int p = memphys[x >> 10];
+  unsigned short off = x & 0x3ff;
+
+  if (!memattr[x >> 10]) return;
+  store_phys(p, off, lo);
+  if (off < 0x3ff)
+    store_phys(p, off + 1, hi);
+  else if (p < 63)
+    store_phys(p + 1, 0, hi);
+}
+
+/* the 64K in the old physical layout, for state files */
+void mem_to_phys(unsigned char *buf)
+{
+  int f;
+
+  memset(buf, 0, 65536);
+  for (f = 0; f < 64; f++)
+    if (memphys[f] == f)
+      memcpy(buf + 1024 * f, mem + 1024 * f, 1024);
+  if (udg_mem() != mem)
+    memcpy(buf + 0x8400, qsudg, 1024);
+}
+
+void mem_from_phys(const unsigned char *buf)
+{
+  int f;
+
+  for (f = 0; f < 64; f++)
+    memcpy(mem + 1024 * f, buf + 1024 * memphys[f], 1024);
+  if (udg_mem() != mem)
+    memcpy(qsudg, buf + 0x8400, 1024);
+}
+
+static void build_wtab(void)
+{
+  int f, g, n;
+  unsigned char cls;
+
+  for (f = 0; f < 64; f++)
+  {
+    n = 0;
+    for (g = 0; g < 64; g++)
+      if (g != f && memphys[g] == memphys[f]) n++;
+    if (!memattr[f]) cls = WT_ROM;
+    else if (n == 0) cls = WT_PLAIN;
+    else if (n == 1 && memphys[f ^ 32] == memphys[f]) cls = WT_MIRROR;
+    else cls = WT_SLOW;
+    memset(wtab + 1024 * f, cls, 1024);
+  }
+  /* Quicksilva AY and UDG addresses */
+  wtab[0x7ffe] = wtab[0x7fff] = WT_SLOW;
+  memset(wtab + 0x8400, WT_SLOW, 0x400);
+}
 
 int help=0;
 int sound=0;
@@ -200,7 +320,7 @@ void init_mem_structures(int ramsize)
   for(f=0;f<16;f++)
   {
     memattr[f]=memattr[32+f]=0;
-    memptr[f]=memptr[32+f]=mem+1024*count;
+    memphys[f]=memphys[32+f]=count;
     count++;
     if(count>=((rom4k && zx80)?4:8)) count=0;
   }
@@ -226,7 +346,7 @@ void init_mem_structures(int ramsize)
   for(f=16;f<32;f++)
   {
     memattr[f]=memattr[32+f]=1;
-    memptr[f]=memptr[32+f]=mem+1024*(16+((gap && count==3) ? 2 : count));
+    memphys[f]=memphys[32+f]=16+((gap && count==3) ? 2 : count);
     count++;
     if(count>=ramsize) count=0;
   }
@@ -279,13 +399,13 @@ void init_mem_structures(int ramsize)
       for(f=48;f<64;f++)
         {
         memattr[f]=1;
-        memptr[f]=mem+1024*f;
+        memphys[f]=f;
         }
     case 32:
       for(f=32;f<48;f++)
         {
         memattr[f]=1;
-        memptr[f]=mem+1024*f;
+        memphys[f]=f;
         }
       break;
   }
@@ -295,9 +415,12 @@ void init_mem_structures(int ramsize)
       for(f=8;f<16;f++)
       {
         memattr[f]=1;         /* It's now writable */
-        memptr[f]=mem+1024*f;
+        memphys[f]=f;
       }
   }
+
+  build_wtab();
+  mem_sync();
 
   if(rom4k && zx80)
     rom4kPatches();
@@ -311,6 +434,7 @@ void initmem()
   // Set ROM type
   rom4k = (zx80 == 1) ? 1 : 0;
 
+  mem_setup();
   loadrom();
 
   // Clear everything up from ROM
@@ -322,6 +446,7 @@ void initmem()
   {
     memset(mem+0x2000,0,0xe000);
   }
+  memset(qsudg,0,sizeof(qsudg));
 
   init_mem_structures(emulator.ramsize);
 

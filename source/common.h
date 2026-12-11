@@ -115,9 +115,17 @@ extern RomPatches_T rom_patches;
 #define CHRGENQS        2
 #define CHRGENCHR16     3
 
-extern unsigned char mem[];
-extern unsigned char *memptr[64];
+extern unsigned char *mem;      /* flat 64K image, see z80.h */
+extern unsigned char *wtab;     /* write class of each address */
+extern unsigned char memphys[64];
 extern int memattr[64];
+extern void mem_setup(void);
+extern void mem_sync(void);
+extern void mem_store_slow(unsigned short addr, unsigned char val);
+extern void mem_store2_slow(unsigned short addr, unsigned char hi, unsigned char lo);
+extern void mem_to_phys(unsigned char *buf);
+extern void mem_from_phys(const unsigned char *buf);
+extern unsigned char *udg_mem(void);
 extern unsigned char keyports[9];
 
 #include "z80regs.h"   /* tstates, may be a register variable */

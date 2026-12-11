@@ -8,10 +8,13 @@
  *
  * usage: bench [frames] [zx80]
  *
- * build, in source/:
+ * build, in source/ (C core):
  *   m68k-atari-mint-gcc -m68000 -O2 -fomit-frame-pointer -fcommon -I. \
  *     -DVERSION=\"bench\" -DPACKAGE_DATA_DIR=\"data\" atari/bench.c z80.c \
  *     common.c sound.c loadp.c -o bench.tos
+ * For the assembler core as in the program add -DZ80_ASM -DNO_Z80_REGVARS
+ * (and -DZ80ASM_68000 on the 68000) and the output of
+ * "python3 atari/gen_z80asm.py" as a .S file.
  */
 
 #include <stdio.h>

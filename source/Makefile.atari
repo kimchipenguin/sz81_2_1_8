@@ -49,6 +49,16 @@ CFLAGS=$(CPU) -O2 -fomit-frame-pointer
 CFLAGS+=-Wall -fcommon -Wno-unused-result -D_GNU_SOURCE=1 -DVERSION=\"$(VERSION)\" \
 	-DPACKAGE_DATA_DIR=\"$(PACKAGE_DATA_DIR)\"
 CFLAGS+=$(EXTRA_CFLAGS)
+# The ZX81 runs on the 68k assembler core (atari/gen_z80asm.py writes it
+# into the object folder) on the 68000 family; the ZX80, and everything on
+# ColdFire, on the C core in z80.c
+ifneq ($(CPU),-mcpu=5475)
+CFLAGS+=-DZ80_ASM -DNO_Z80_REGVARS
+OBJECTS+=$(OBJDIR)/z80asm.o
+ifeq ($(CPU),-m68000)
+CORE_ASFLAGS=-DZ80ASM_68000
+endif
+endif
 # usound/: header for the sound XBIOS (see usound/ORIGIN)
 CFLAGS+=-Iusound
 # One AES registration for the front end and CF-Lib (see
@@ -71,11 +81,20 @@ $(TARGET): $(OBJECTS)
 	$(CC) $(LDFLAGS) $(OBJECTS) $(LIBS) -o $@
 	$(STRIP) $@
 
+# flags live here: a change rebuilds everything
+$(OBJECTS): Makefile.atari
+
 $(OBJDIR)/%.o: %.c | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(OBJDIR)/%.o: %.S | $(OBJDIR)
 	$(CC) $(CPU) -c $< -o $@
+
+$(OBJDIR)/z80asm.S: atari/gen_z80asm.py atari/z80asm_loop.inc z80ops.c edops.c | $(OBJDIR)
+	python3 atari/gen_z80asm.py > $@
+
+$(OBJDIR)/z80asm.o: $(OBJDIR)/z80asm.S
+	$(CC) $(CPU) $(CORE_ASFLAGS) -c $< -o $@
 
 $(OBJDIR):
 	mkdir -p $@

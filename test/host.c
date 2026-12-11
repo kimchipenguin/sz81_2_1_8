@@ -259,7 +259,7 @@ static void run_command(const char *line) {
 		char *p = strchr(strchr(line, ' ') + 1, ' ');
 
 		while (p) {
-			mem[addr++] = atoi(++p);
+			store(addr, atoi(++p)); addr++;
 			p = strchr(p, ',');
 		}
 	} else if (!strcmp(cmd, "screenshot")) {

@@ -162,7 +162,15 @@ int save_state_dialog_slots_populate(void) {
  *  On exit: returns TRUE on error,  REPEAT if prepared for ROM save
  *           else FALSE */
 
+static int save_file_inner(int parameter, int method);
+
 int save_file(int parameter, int method) {
+	int retval = save_file_inner(parameter, method);
+	mem_sync();
+	return retval;
+}
+
+static int save_file_inner(int parameter, int method) {
 	char fullpath[256]={0}, filename[256];
 	struct Notification notification;
 	int retval = FALSE;
@@ -329,7 +337,14 @@ int save_file(int parameter, int method) {
 				* sizeof(char) = 1 byte */
 
 			/* The entire contents of memory */
-			fwrite(mem, 1, 64 * 1024, fp);	/* unsigned char */
+			{	/* in the old physical layout */
+				unsigned char *phys = malloc(65536);
+				if (phys) {
+					mem_to_phys(phys);
+					fwrite(phys, 1, 64 * 1024, fp);
+					free(phys);
+				}
+			}
             fwrite_int_little_endian(&emulator.ramsize, fp);
 
 			/* Variables from z80.h */
@@ -485,7 +500,17 @@ int save_file(int parameter, int method) {
  *  On exit: returns TRUE on error, REPEAT if prepared for ROM load
  *           else FALSE */
 
+static int load_file_inner(int parameter, int method);
+
+/* Loading and saving write to mem directly: copy the mirrored pages after */
 int load_file(int parameter, int method) {
+	int retval = load_file_inner(parameter, method);
+	mem_sync();
+	return retval;
+}
+
+static int load_file_inner(int parameter, int method) {
+	unsigned char *physmem = NULL;
 	char fullpath[256] = {0}, filename[256];
 	struct Notification notification;
 	int retval = FALSE;
@@ -670,7 +695,9 @@ int load_file(int parameter, int method) {
                      * sizeof(char) = 1 byte */
 
                     /* The entire contents of memory */
-                    fread(mem, 1, 64 * 1024, fp);	/* unsigned char */
+                    /* in the old physical layout, see mem_from_phys() */
+                    physmem = malloc(65536);
+                    fread(physmem ? physmem : mem, 1, 64 * 1024, fp);
                     fread_int_little_endian(&emulator.ramsize, fp);
                     emulator_ramsize = emulator.ramsize; // Prevent reset
 
@@ -768,6 +795,11 @@ int load_file(int parameter, int method) {
                     // Restore memory partition and display offsets
                     rom4k = (zx80 == 1) ? 1 : 0;
                     init_mem_structures(emulator.ramsize);
+                    if (physmem) {
+                        mem_from_phys(physmem);
+                        free(physmem);
+                        physmem = NULL;
+                    }
                     rom4k ? rom4kPatches() : rom8kPatches();
                     setDisplayBoundaries();
 				} else {

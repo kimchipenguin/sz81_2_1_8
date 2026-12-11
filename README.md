@@ -92,5 +92,25 @@ make -f Makefile.atari CPU=-mcpu=5475      # FireBee: sz81_v4e.app
 make -f Makefile.atari dist                # all three + release zip in dist/
 ```
 
+The build needs Python 3: `atari/mkrsc.py` writes the resource file and
+`atari/gen_z80asm.py` writes the Z80 core.
+
+## The Z80 core on the Atari
+On the 68000 and the 68020-60 the ZX81 runs on a Z80 core in 68k assembler:
+`atari/gen_z80asm.py` generates the op handlers into the object folder, and
+`atari/z80asm_loop.inc` holds the hand-written ZX81 loop (ULA sync, NMI and
+INT, the display). It does the same as the C core in `z80.c`, bit for bit,
+only faster:
+
+| 100 frames (ZX81 boot)  | C core | asm core |
+|-------------------------|--------|----------|
+| Falcon 030, 16 MHz      | 83.5 s | 14.1 s   |
+| ST 68000, 8 MHz         | 183 s  | 34 s     |
+
+(Hatari, `atari/bench.c`; the ST figures are twice a 50-frame run.) The
+ZX80 and the FireBee build use the C core. `atari/z80test.c` checks the two
+cores against each other: every op of every prefix from random states, then
+whole frames.
+
 The test net for the Mac (`test/host_test.sh`, see `test/readme.txt`) needs
 only the C compiler and zlib.

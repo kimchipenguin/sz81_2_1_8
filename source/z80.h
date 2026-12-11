@@ -83,75 +83,50 @@ extern int nosync_lines;
 extern bool vsyncFound;
 
 extern void mainloop();
+#ifdef Z80_ASM
+extern void zx81_asm_loop(void);
+extern int z80_core_c;
+#endif
 extern void z80_reset(void);
 extern void setDisplayBoundaries(void);
 
-#define fetch(x) (memptr[(unsigned short)(x)>>10][(x)&0x3FF])
+/* Memory is one flat 64K image of what the Z80 sees (mem, see common.c):
+ * mirrored pages are kept as copies, so a read is one array access. Each
+ * byte has a write class in wtab: plain, mirrored at addr^0x8000 (16K RAM),
+ * read-only, or slow (more mirrors, the Quicksilva AY and UDG addresses),
+ * which goes through mem_store_slow(). The 68k assembler core uses the
+ * same tables. */
+#define fetch(x) (mem[(unsigned short)(x)])
 #define fetch2(x) ((fetch((x)+1)<<8)|fetch(x))
 #define fetchm(x) (pc<0xC000 ? fetch(pc) : fetch(pc&0x7fff))
 
-/* due to timing constraints, we presume that only one-byte stores
- * are used by programs for memory-mapped AY addons.
- *
- * Also presume memory-mapped ones don't intercept, just connect
- * (if they don't read, that would be fine).
- */
-#define AY_STORE_CHECK(x,y) \
-          if(sound_ay) {\
-             if(sound_ay_type==AY_TYPE_QUICKSILVA) {\
-                switch(x){\
-                   case 0x7fff:\
-                      ay_reg=((y)&15); break;\
-                   case 0x7ffe:\
-                      sound_ay_write(ay_reg,(y));\
-                }\
-             }\
-          }
+#define WT_PLAIN  0
+#define WT_MIRROR 0x80
+#define WT_ROM    1
+#define WT_SLOW   2
 
-#define QSUDG_STORE_CHECK(x,y) \
-         if(useQSUDG) {\
-            if (x>=0x8400 && x<0x8800){\
-               mem[x] = y;\
-               UDGEnabled = true;\
-            }\
-         }\
-
-#define store(x,y) do {\
-          unsigned short off=(x)&0x3FF;\
-          unsigned char page=(unsigned short)(x)>>10;\
-          int attr=memattr[page];\
-          AY_STORE_CHECK(x,y) \
-          QSUDG_STORE_CHECK(x,y) \
-          if(attr){\
-             memptr[page][off]=(y);\
-             }\
-           } while(0)
-
-#define store2b(x,hi,lo) do {\
-          unsigned short off=(x)&0x3FF;\
-          unsigned char page=(unsigned short)(x)>>10;\
-          int attr=memattr[page];\
-          if(attr) { \
-             memptr[page][off]=(lo);\
-             memptr[page][off+1]=(hi);\
-             }\
-          } while(0)
-
-#define store2(x,y) store2b(x,(y)>>8,(y)&0xFF)
-
-#ifdef __GNUC__
-static void inline storefunc(unsigned short ad,unsigned char b){
-   store(ad,b);
+static inline void storefunc(unsigned short ad,unsigned char b){
+   switch(wtab[ad]){
+   case WT_PLAIN: mem[ad]=b; break;
+   case WT_MIRROR: mem[ad]=b; mem[ad^0x8000]=b; break;
+   case WT_ROM: break;
+   default: mem_store_slow(ad,b);
+   }
 }
-#undef store
 #define store(x,y) storefunc(x,y)
 
-static void inline store2func(unsigned short ad,unsigned char b1,unsigned char b2){
-   store2b(ad,b1,b2);
+/* two-byte stores never reach the AY or UDG checks (as in xz80) */
+static inline void store2func(unsigned short ad,unsigned char hi,unsigned char lo){
+   unsigned short ad1=ad+1;
+   if(wtab[ad]==WT_MIRROR && wtab[ad1]==WT_MIRROR){
+      mem[ad]=lo; mem[ad^0x8000]=lo;
+      mem[ad1]=hi; mem[ad1^0x8000]=hi;
+   }
+   else
+      mem_store2_slow(ad,hi,lo);
 }
-#undef store2b
 #define store2b(x,hi,lo) store2func(x,hi,lo)
-#endif
+#define store2(x,y) store2b(x,(y)>>8,(y)&0xFF)
 
 #define bc ((b<<8)|c)
 #define de ((d<<8)|e)
