@@ -21,7 +21,10 @@ HSMIN		= 8
 HSMAX		= 32
 VSMIN		= 170
 
-	.globl	_zx81_asm_loop, _z80_asm_step
+	.globl	_zx81_asm_loop
+#ifdef Z80ASM_STEP
+	.globl	_z80_asm_step
+#endif
 
 | ---------------------------------------------------------------- entries
 
@@ -32,7 +35,8 @@ _zx81_asm_loop:
 	bra	z_top
 
 | unsigned long z80_asm_step(void): one op at PC (as z80_c_step() in
-| z80.c), no ULA; returns its tstates. For the lockstep test.
+| z80.c), no ULA; returns its tstates. For the lockstep test only (built
+| with -DZ80ASM_STEP, which costs the program a test in the slow path).
 _z80_asm_step:
 	movem.l	%d2-%d7/%a2-%a6,-(%sp)
 	bsr	z_setup
@@ -75,59 +79,96 @@ z_exit:
 | ---------------------------------------------------------------- slow path
 
 z_slow:
+#ifdef Z80ASM_STEP
 	tst.b	z_step
 	bne	z_step_exit
+#endif
 	move.l	%d1,_z_lastts
-	| the ULA's sync state. The common cases in a few steps, the same as
-	| zx81_sync() would do; the rest in z_sync_asm
-	tst.l	_VSYNC_state
+	| The ULA's sync state. The common cases in a few steps, the same as
+	| zx81_sync() would do, then on to the next op knowing the next limit
+	| (z_resume); the rest in z_sync_asm. Until a case commits, d1 = ts
+	| and a1 = the counter after the op, as z_sync_c needs them.
+	| a2 is free here: z_resume and z_fetch set it again.
+	tst.w	_VSYNC_state+2
+	bne	z_sl_vsync
+	move.w	_hsync_pending+2,%d0
+	subq.w	#1,%d0
+	bgt	z_sl_pulse
+	tst.w	_HSYNC_state+2
 	bne	z_sync_c
-	move.l	_hsync_pending,%d0
-	subq.l	#1,%d0
-	bgt	z_in_hsync
-	tst.l	_HSYNC_state
-	bne	z_sync_c
-	tst.l	_SYNC_signal
+	tst.w	_SYNC_signal+2
 	beq	z_sync_c
-	tst.l	_psync
+	tst.w	_psync+2
 	beq	z_sync_c
-	tst.l	%d0
-	bmi	1f
+	tst.w	%d0
+	bmi.s	1f
 	| HSYNC pending: nothing before HSYNC_START
 	cmpa.w	#HSYNC_START,%a1
-	blt	z_synced
-	| HSYNC starts in this op (and doesn't end): the steps of zx81_sync()
-	| in one go, if no NMI and none of the TV's checks fire
-	cmpa.w	#HSYNC_END,%a1
+	bge	z_hs_start
+	moveq	#HSYNC_START,%d2
+	bra	z_resume
+1:	| no HSYNC pending: nothing before the end of the line
+	cmpa.w	#HLEN,%a1
+	bge.s	2f
+	move.l	#HLEN,%d2
+	bra	z_resume
+2:	cmpa.w	#HLEN+HSYNC_START,%a1
 	bge	z_sync_c
-	tst.l	_NMI_generator
-	bne	z_sync_c
-	move.l	%a1,%d0
-	add.l	%d0,%d0
-	add.l	z_rxbase,%d0
-	cmp.l	#HTOLMAX,%d0
-	bge	z_sync_c
+	| the line ends, the next HSYNC is pending
+	suba.w	#HLEN,%a1
+	add.l	#HLEN,z_tbase
+	sub.l	#HLEN,z_tleft
+	add.l	#2*HLEN,z_rxbase
+	moveq	#1,%d0
+	move.l	%d0,_hsync_pending
+	moveq	#HSYNC_START,%d2
+	bra	z_resume
+
+| HSYNC starts in this op, with the NMI wait if the generator is on. The
+| step that starts it ends at cs = c0 + 8 * ceil((16 - c0) / 8), at most
+| a1 (c0 = a1 - d1); the rest of the op (and the wait) then runs as if it
+| were an op from cs, through z_pulse_go.
+z_hs_start:
 	move.l	_RasterY,%d0
 	cmp.l	_VSYNC_TOLERANCEMAX,%d0
 	bge	z_sync_c
-	| the step that starts it ends at cs = c0 + 8 * ceil((16 - c0) / 8),
-	| at most a1 (c0 = a1 - d1)
 	move.l	%a1,%d2
 	sub.l	%d1,%d2
 	moveq	#HSYNC_START+MAX_JMP-1,%d0
 	sub.l	%d2,%d0
 	and.w	#-MAX_JMP,%d0
-	add.l	%d2,%d0
+	add.l	%d0,%d2
+	cmpa.l	%d2,%a1
+	bge.s	1f
 	move.l	%a1,%d2
-	cmp.l	%d2,%d0
-	ble.s	3f
-	move.l	%d2,%d0
-3:	| sync_len = since_hstart + MAX_JMP for each step after
-	sub.l	%d0,%d2
-	addq.l	#MAX_JMP-1,%d2
-	and.w	#-MAX_JMP,%d2
-	add.l	%d2,%d0
-	sub.l	#HSYNC_START-1,%d0
+1:	| d0 = the NMI wait: 14, or for a 4 tstate op
+	| 14 + (3 - states_remaining - (cs - HSYNC_START)) = 33 - a1
+	moveq	#0,%d0
+	tst.w	_NMI_generator+2
+	beq.s	2f
+	moveq	#14,%d0
+	cmp.w	#4,%d1
+	bne.s	2f
+	moveq	#14+3+HSYNC_START,%d0
+	sub.l	%a1,%d0
+2:	move.l	%d0,%a2
+	add.l	%a1,%d0			| where the op now ends
+	cmp.l	#HLEN,%d0
+	bge	z_sync_c
+	add.l	%d0,%d0
+	add.l	z_rxbase,%d0
+	cmp.l	#HTOLMAX,%d0
+	bge	z_sync_c
+	| no way back from here
+	move.l	%a2,%d0
+	beq.s	3f
+	add.l	%d0,%d1
+	move.l	%d1,_z_lastts
+	adda.l	%d0,%a1
+	moveq	#1,%d0
+	move.l	%d0,_nmi_pending
+3:	move.l	%d2,%d0
+	sub.l	#HSYNC_START-1,%d0	| since_hstart
 	move.l	%d0,_sync_len
 	moveq	#1,%d0
 	move.l	%d0,_HSYNC_state
@@ -141,55 +182,55 @@ z_slow:
 	addq.l	#1,%d0
 	and.l	#7,%d0
 	move.l	%d0,_rowcounter
-	bra	z_synced
+	bra.s	z_pulse_go
 4:	clr.l	_rowcounter
 	clr.b	_rowcounter_hold
-	bra	z_synced
-1:	| no HSYNC pending: nothing before the end of the line
-	cmpa.w	#HLEN,%a1
-	blt	z_synced
-	cmpa.w	#HLEN+HSYNC_START,%a1
-	bge	z_sync_c
-	| the line ends, the next HSYNC is pending
-	suba.w	#HLEN,%a1
-	add.l	#HLEN,z_tbase
-	add.l	#2*HLEN,z_rxbase
-	moveq	#1,%d0
-	move.l	%d0,_hsync_pending
-	bra	z_synced
-z_in_hsync:
-	| an op inside the HSYNC pulse: sync_len grows by MAX_JMP a step
-	subq.l	#1,%d0
+	bra.s	z_pulse_go
+
+| an op in the HSYNC pulse (not in VSYNC)
+z_sl_pulse:
+	subq.w	#1,%d0
 	bne	z_sync_c
-	tst.l	_HSYNC_state
+	tst.w	_HSYNC_state+2
 	beq	z_sync_c
-	tst.l	_SYNC_signal
+	tst.w	_SYNC_signal+2
 	bne	z_sync_c
-	tst.l	_psync
+	tst.w	_psync+2
 	bne	z_sync_c
 	move.l	_RasterY,%d0
 	cmp.l	_VSYNC_TOLERANCEMAX,%d0
 	bge	z_sync_c
-	cmpa.w	#HSYNC_END,%a1
-	bge	z_hs_end
+	cmpa.w	#HLEN,%a1
+	bge	z_sync_c
 	move.l	%a1,%d0
 	add.l	%d0,%d0
 	add.l	z_rxbase,%d0
 	cmp.l	#HTOLMAX,%d0
 	bge	z_sync_c
+	| sync_len grows by at most d1 + 7: stay below VSYNC_MINLEN
 	moveq	#MAX_JMP-1,%d0
 	add.l	%d1,%d0
-	and.w	#-MAX_JMP,%d0
-	add.l	%d0,_sync_len
-	bra	z_synced
-z_hs_end:
-	| HSYNC ends in this op (on the same line): the rising edge
-	cmpa.w	#HLEN,%a1
+	add.l	_sync_len,%d0
+	cmp.l	#VSMIN,%d0
 	bge	z_sync_c
-	| the step that ends it ends at ce = c0 + 8 * ceil((32 - c0) / 8), at
-	| most a1; sync_len grows by MAX_JMP for each step before
 	move.l	%a1,%d2
 	sub.l	%d1,%d2
+| The rest of an op in the pulse, from d2 (steps start there) to a1, all
+| checks done: sync_len grows by MAX_JMP a step; at HSYNC_END the sync
+| rises and the TV may start a new line.
+z_pulse_go:
+	cmpa.w	#HSYNC_END,%a1
+	bge.s	z_pulse_end
+	move.l	%a1,%d0
+	sub.l	%d2,%d0
+	addq.l	#MAX_JMP-1,%d0
+	and.w	#-MAX_JMP,%d0
+	add.l	%d0,_sync_len
+	moveq	#-1,%d2
+	bra	z_resume_n
+z_pulse_end:
+	| the step that ends it ends at ce = c0 + 8 * ceil((32 - c0) / 8), at
+	| most a1; one MAX_JMP for each step before
 	moveq	#HSYNC_END+MAX_JMP-1,%d0
 	sub.l	%d2,%d0
 	and.w	#-MAX_JMP,%d0
@@ -199,13 +240,6 @@ z_hs_end:
 	move.l	%a1,%d2
 1:	subq.l	#MAX_JMP,%d0
 	add.l	_sync_len,%d0
-	cmp.l	#VSMIN,%d0
-	bge	z_sync_c
-	move.l	%d2,%d1
-	add.l	%d1,%d1
-	add.l	z_rxbase,%d1
-	cmp.l	#HTOLMAX,%d1
-	bge	z_sync_c
 	move.l	%d0,_sync_len
 	clr.l	_HSYNC_state
 	clr.l	_hsync_pending
@@ -215,15 +249,15 @@ z_hs_end:
 	| checkhsync(0)
 	moveq	#HSMIN,%d1
 	cmp.l	%d1,%d0
-	blt	z_synced
+	blt.s	3f
 	moveq	#HSMAX+MAX_JMP,%d1
 	cmp.l	%d1,%d0
-	bgt	z_synced
+	bgt.s	3f
 	move.l	%d2,%d0
 	add.l	%d0,%d0
 	add.l	z_rxbase,%d0
 	cmp.l	#HTOLMIN,%d0
-	blt	z_synced
+	blt.s	3f
 	| a new line on the TV: RasterX from ce, RasterY++, dest += stride
 	moveq	#0,%d0
 	moveq	#-HSYNC_END,%d1
@@ -236,28 +270,93 @@ z_hs_end:
 	sub.l	%d2,%d0
 	move.l	%d0,z_rxbase
 	addq.l	#1,_RasterY
-	move.l	%a0,-(%sp)
-	move.l	_asm_stride_bit,%a0
+	move.l	_asm_stride_bit,%a2
 	moveq	#0,%d0
-	move.w	(%a0),%d0
+	move.w	(%a2),%d0
 	add.l	%d0,_dest
-	move.l	(%sp)+,%a0
-	bra	z_synced
+3:	move.l	#HLEN,%d2
+	bra	z_resume_n
+
+| VSYNC: the sync stays low. An op that meets no line event only adds
+| MAX_JMP a step to sync_len.
+z_sl_vsync:
+	tst.w	_psync+2
+	bne	z_sync_c
+	tst.w	_SYNC_signal+2
+	bne	z_sync_c
+	move.w	_hsync_pending+2,%d0
+	beq.s	1f
+	subq.w	#1,%d0
+	beq.s	2f
+	subq.w	#1,%d0
+	bne	z_sync_c
+	cmpa.w	#HSYNC_END,%a1
+	bra.s	3f
+2:	cmpa.w	#HSYNC_START,%a1
+	bra.s	3f
+1:	cmpa.w	#HLEN,%a1
+3:	bge	z_sync_c
+	move.l	_RasterY,%d0
+	cmp.l	_VSYNC_TOLERANCEMAX,%d0
+	bge	z_sync_c
+	move.l	%a1,%d0
+	add.l	%d0,%d0
+	add.l	z_rxbase,%d0
+	cmp.l	#HTOLMAX,%d0
+	bge	z_sync_c
+	moveq	#MAX_JMP-1,%d0
+	add.l	%d1,%d0
+	and.w	#-MAX_JMP,%d0
+	add.l	%d0,_sync_len
+	moveq	#-1,%d2
+
+| After the sync: on to the next op. d2 = the limit the ULA allows
+| (-1: every op slow); the same checks as z_synced, z_top and z_fetch.
+| nmi_pending can only have been set by z_hs_start: the pulse paths come
+| in at z_resume_n.
+z_resume:
+	cmpa.l	z_tleft,%a1
+	bge	z_frame
+	tst.w	_interrupted+2
+	bne	z_frame
+z_resume_2:
+	tst.b	_iff1
+	bne	z_top
+	move.b	#1,_intsample
+	move.w	%a0,%d0
+	bmi	z_highpc
+	tst.l	%d2
+	bmi.s	2f
+	move.l	z_tleft,%d0
+	cmp.l	%d2,%d0
+	bge.s	1f
+	move.l	%d0,%d2
+1:	move.w	%d2,%a2
+	bra	z_go
+2:	move.w	#0x8000,%a2
+	bra	z_go
+z_resume_n:
+	cmpa.l	z_tleft,%a1
+	bge	z_frame
+	tst.w	_interrupted+2
+	bne	z_frame
+	tst.w	_nmi_pending+2
+	bne	z_nmi
+	bra.s	z_resume_2
+
 z_sync_c:
 	suba.w	%d1,%a1
 	bsr	z_sync_asm
 z_synced:
 	| end of frame, UI requests
-	move.l	z_tbase,%d0
-	add.l	%a1,%d0
-	cmp.l	#TSMAX,%d0
-	bcc	z_frame
-	tst.l	_interrupted
+	cmpa.l	z_tleft,%a1
+	bge	z_frame
+	tst.w	_interrupted+2
 	bne	z_frame
 
 | top of zx81_loop()
 z_top:
-	tst.l	_nmi_pending
+	tst.w	_nmi_pending+2
 	bne	z_nmi
 	tst.b	_iff1
 	beq.s	z_fetch
@@ -284,16 +383,15 @@ z_fetch:
 	moveq	#HSYNC_START,%d0
 	bra.s	2f
 1:	move.l	#HLEN,%d0
-2:	tst.l	_VSYNC_state
+2:	tst.w	_VSYNC_state+2
 	bne.s	z_go
-	tst.l	_HSYNC_state
+	tst.w	_HSYNC_state+2
 	bne.s	z_go
-	tst.l	_SYNC_signal
+	tst.w	_SYNC_signal+2
 	beq.s	z_go
-	tst.l	_psync
+	tst.w	_psync+2
 	beq.s	z_go
-	move.l	#TSMAX,%d2
-	sub.l	z_tbase,%d2
+	move.l	z_tleft,%d2
 	cmp.l	%d0,%d2
 	bge.s	3f
 	move.l	%d2,%d0
@@ -460,9 +558,11 @@ z_halt:
 | or unsure), a2 = the counter limit. Keeps d2.
 z_burst_n:
 	moveq	#0,%d0
+#ifdef Z80ASM_STEP
 	tst.b	z_step
 	bne	9f
-	tst.l	_interrupted
+#endif
+	tst.w	_interrupted+2
 	bne	9f
 	move.l	_hsync_pending,%d1
 	beq.s	1f
@@ -471,16 +571,15 @@ z_burst_n:
 	moveq	#HSYNC_START,%d1
 	bra.s	2f
 1:	move.l	#HLEN,%d1
-2:	tst.l	_VSYNC_state
+2:	tst.w	_VSYNC_state+2
 	bne	9f
-	tst.l	_HSYNC_state
+	tst.w	_HSYNC_state+2
 	bne	9f
-	tst.l	_SYNC_signal
+	tst.w	_SYNC_signal+2
 	beq	9f
-	tst.l	_psync
+	tst.w	_psync+2
 	beq	9f
-	move.l	#TSMAX,%d0
-	sub.l	z_tbase,%d0
+	move.l	z_tleft,%d0
 	cmp.l	%d1,%d0
 	bge.s	3f
 	move.l	%d0,%d1
@@ -690,6 +789,8 @@ z_int:
 	move.l	%a1,%d0
 	add.l	%d0,z_tbase
 	addq.l	#2,z_tbase
+	sub.l	%d0,z_tleft
+	subq.l	#2,z_tleft
 	add.l	%d0,%d0
 	add.l	%d0,z_rxbase
 	addq.l	#4,z_rxbase
@@ -782,6 +883,7 @@ z_sy_loop:
 	blt.s	2f
 	suba.w	#HLEN,%a1
 	add.l	#HLEN,z_tbase
+	sub.l	#HLEN,z_tleft
 	add.l	#2*HLEN,z_rxbase
 	moveq	#1,%d0
 	move.l	%d0,_hsync_pending
@@ -940,6 +1042,9 @@ z_reload_time:
 	move.l	_tstates,%d0
 	sub.l	%a1,%d0
 	move.l	%d0,z_tbase
+	neg.l	%d0
+	add.l	#TSMAX,%d0
+	move.l	%d0,z_tleft
 	move.l	_RasterX,%d0
 	sub.l	%a1,%d0
 	sub.l	%a1,%d0
@@ -1095,6 +1200,9 @@ z_reload:
 	sub.l	%d1,%d0
 	sub.l	%a1,%d0
 	move.l	%d0,z_tbase
+	neg.l	%d0
+	add.l	#TSMAX,%d0
+	move.l	%d0,z_tleft
 	move.l	_RasterX,%d0
 	sub.l	%a1,%d0
 	sub.l	%a1,%d0
@@ -1104,6 +1212,7 @@ z_reload:
 	.bss
 	.even
 z_tbase:	.ds.l	1
+z_tleft:	.ds.l	1		| TSMAX - z_tbase
 z_rxbase:	.ds.l	1
 z_bc2:		.ds.w	1
 z_de2:		.ds.w	1

@@ -14,9 +14,9 @@
  * Needs ZX81.ROM next to it for "frames".
  *
  * build, in source/ (CPU flags as for the program; -DZ80ASM_68000 only for
- * the 68000):
+ * the 68000; -DZ80ASM_STEP adds the single-step entry):
  *   python3 atari/gen_z80asm.py > /tmp/z80asm.S
- *   m68k-atari-mint-gcc -m68000 -DZ80ASM_68000 -O2 -fomit-frame-pointer \
+ *   m68k-atari-mint-gcc -m68000 -DZ80ASM_68000 -DZ80ASM_STEP -O2 -fomit-frame-pointer \
  *     -fcommon -I. -DVERSION=\"test\" -DZ80_ASM -DNO_Z80_REGVARS \
  *     -DPACKAGE_DATA_DIR=\"data\" atari/z80test.c z80.c common.c sound.c \
  *     loadp.c /tmp/z80asm.S -o z80test.tos

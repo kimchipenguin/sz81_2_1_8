@@ -104,8 +104,8 @@ only faster:
 
 | 100 frames (ZX81 boot)  | C core | asm core |
 |-------------------------|--------|----------|
-| Falcon 030, 16 MHz      | 83.5 s | 14.1 s   |
-| ST 68000, 8 MHz         | 183 s  | 34 s     |
+| Falcon 030, 16 MHz      | 83.5 s | 12.5 s   |
+| ST 68000, 8 MHz         | 183 s  | 30 s     |
 
 (Hatari, `atari/bench.c`; the ST figures are twice a 50-frame run.) The
 ZX80 and the FireBee build use the C core. `atari/z80test.c` checks the two
