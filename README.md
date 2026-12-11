@@ -20,10 +20,10 @@ AI disclosure: Coding tools helped in porting and testing this application.
 
 # Running sz81+
 
-While this emulator (should) run on any Atari environment, sz81 was developped for a
+While this emulator (should) run on any Atari environment, sz81 was developed for a
 different performance class. Z80 emulation is improved with assembler in the 68k build,
 but a 16 MHz Falcon 030 doesn't come close to 100% ZX81 speed. One of the reasons is 
-the higher accurracy of the emulation to support features like Chroma80/81.
+the higher accuracy of the emulation to support features like Chroma 80/81.
 
 # Original Readme
 sz81 is an excellent zx81 emulator, which supports multiple OS. Currently it is at version 2.3.12. The latest version can be found [here](https://github.com/SegHaxx/sz81)
