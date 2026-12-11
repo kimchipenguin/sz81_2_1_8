@@ -34,7 +34,7 @@
 #include "native.h"
 
 /* Version of the Atari port, shown in the About window */
-#define ATARI_VERSION "0.9.3"
+#define ATARI_VERSION "1.0"
 
 char *atari_file_request_retval = NULL;
 

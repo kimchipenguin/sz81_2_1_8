@@ -1,4 +1,4 @@
-# sz81 2.1.8 for Atari ST (and compatibles)
+# sz81+ for Atari ST (and compatibles)
 
 ![sz81 running in a GEM window on the Atari](sz81-atari-screenshot.png)
 
@@ -18,7 +18,14 @@ Atari version, but may return with a fullscreen mode later.
 
 AI disclosure: Coding tools helped in porting and testing this application.
 
-# sz81_2_1_8
+# Running sz81+
+
+While this emulator (should) run on any Atari environment, sz81 was developped for a
+different performance class. Z80 emulation is improved with assembler in the 68k build,
+but a 16 MHz Falcon 030 doesn't come close to 100% ZX81 speed. One of the reasons is 
+the higher accurracy of the emulation to support features like Chroma80/81.
+
+# Original Readme
 sz81 is an excellent zx81 emulator, which supports multiple OS. Currently it is at version 2.3.12. The latest version can be found [here](https://github.com/SegHaxx/sz81)
 
 This repository is based on an obsolete version of the sz81 ZX81 emulator (version 2.1.8). Version 2.1.8 was the first version to support Hires graphics, and the last version (excluding 2.1.9 which did not support hires) before sz81 was moved to use the Z80 core and pixel generation from [EightyOne](https://github.com/charlierobson/EightyOne)
