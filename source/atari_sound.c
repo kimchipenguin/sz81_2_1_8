@@ -3,9 +3,9 @@
  * half just played is filled again while the program waits or polls.
  *
  * Where the sound XBIOS exists (Falcon, ARAnyM, XBIOS emulators) it is set
- * up with usound (atari/usound, MIT); on an STE or TT without it, the 8 bit
- * DMA registers are programmed directly. The same interface as sdl_sound.c,
- * which the Mac test still uses. */
+ * up with usound (usound/, MIT); on an STE or TT without it, the 8 bit
+ * DMA registers are programmed directly. test/host.c has the Mac test's
+ * stand-in. */
 
 /* None of sz81's headers: usound needs the registers that z80regs.h keeps
  * for the Z80 */
@@ -13,7 +13,6 @@
 #include <string.h>
 #include "emu_sound.h"
 
-#ifdef OSS_SOUND_SUPPORT
 
 #include <mint/osbind.h>
 #include <mint/cookie.h>
@@ -217,7 +216,7 @@ static int open_dma(void) {
 
 /* On exit: returns FALSE on success else returns TRUE on error. The
  * emulator makes its samples at the device's rate (emu_sound_opened) */
-int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
+int audio_init(int freq, int *stereo, int *sixteenbit) {
 	long lock;
 
 	emu_sound_flush();
@@ -246,7 +245,7 @@ int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
 	return FALSE;
 }
 
-void sdl_sound_end(void) {
+void audio_end(void) {
 	if (kind == SND_XBIOS) {
 		Buffoper(0);
 		USoundDeinitXbios(&usound);
@@ -261,9 +260,3 @@ void sdl_sound_end(void) {
 	emu_sound_closed();
 }
 
-#else
-
-void atari_sound_poll(void) { }
-void atari_sound_hush(void) { }
-
-#endif	/* OSS_SOUND_SUPPORT */

@@ -1,6 +1,6 @@
 /* native_gem.c - the native front end's window: the ZX picture drawn with
  * vrt_cpyfm (any screen depth, the changed rows only), the AES's messages,
- * and the clock under the names the shared code uses (SDL_GetTicks). Not
+ * and the clock under the names the shared code uses (get_ticks). Not
  * built for the Mac test. */
 
 #include <stdio.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 #include <gem.h>
 #include <mint/osbind.h>
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "emu.h"
 #include "atari.h"
 #include "pic.h"
@@ -50,14 +50,14 @@ void nv_set_button_hook(void (*hook)(short x, short y, short state,
 
 static long hz200(void) { return *(volatile long *)0x4ba; }
 
-Uint32 SDL_GetTicks(void) {
-	return (Uint32)Supexec(hz200) * 5;
+uint32_t get_ticks(void) {
+	return (uint32_t)Supexec(hz200) * 5;
 }
 
-void SDL_Delay(Uint32 ms) {
-	Uint32 t = SDL_GetTicks();
+void delay_ms(uint32_t ms) {
+	uint32_t t = get_ticks();
 
-	while (SDL_GetTicks() - t < ms)
+	while (get_ticks() - t < ms)
 		;
 }
 

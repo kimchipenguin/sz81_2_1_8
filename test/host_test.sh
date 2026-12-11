@@ -6,12 +6,11 @@
 set -u
 T=${0:A:h}; R=$T/..; S=$R/source; B=$T/build
 # The Atari front end (native.c), built for the Mac
-NF=(-O1 -w -fcommon -D_GNU_SOURCE=1 "-DVERSION=\"$(<$S/VERSION)\"" -DENABLE_EMULATION_SPEED_ADJUST
-	-DPLATFORM_ATARI -DSZ81_NATIVE -DSZ81_HOST '-DPACKAGE_DATA_DIR="data"' -DOSS_SOUND_SUPPORT
-	-DLOAD_AND_SAVE -I$S/native -I$S)
+NF=(-O1 -w -fcommon -D_GNU_SOURCE=1 "-DVERSION=\"$(<$S/VERSION)\"" -DSZ81_HOST
+	'-DPACKAGE_DATA_DIR="data"' -I$S)
 mkdir -p $B/nobj
 nobjs=()
-for f in common sound z80 loadp sdl_loadsave emu_config emu_control emu_keys emu_sound pic pngmono chroma native; do
+for f in common sound z80 loadp loadsave emu_config emu_control emu_keys emu_sound pic pngmono chroma native; do
 	cc $NF -c $S/$f.c -o $B/nobj/$f.o || exit 1
 	nobjs+=($B/nobj/$f.o)
 done
@@ -19,7 +18,7 @@ cc $NF -c $T/host.c -o $B/nobj/host.o || exit 1
 cc $nobjs $B/nobj/host.o -lz -o $B/sz81nhost || exit 1
 
 # The BMP loader, the PNG writer, the frame timer
-cc -O1 -w -fcommon -DOSS_SOUND_SUPPORT -DPLATFORM_ATARI -I$S/native -I$S $T/unit_test.c $S/pic.c $S/pngmono.c $S/emu_sound.c $S/chroma.c -lz -o $B/unit && (cd $R && $B/unit $B) || exit 1
+cc -O1 -w -fcommon -I$S $T/unit_test.c $S/pic.c $S/pngmono.c $S/emu_sound.c $S/chroma.c -lz -o $B/unit && (cd $R && $B/unit $B) || exit 1
 
 bad=0
 all=($T/scripts/*.txt(on))

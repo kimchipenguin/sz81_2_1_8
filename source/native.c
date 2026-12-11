@@ -7,7 +7,7 @@
  * What sz81 draws itself under SDL (virtual keyboard, control bar, options
  * pages, load screen) is not here: the GEM front end replaces it. */
 
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "emu.h"
 #include "emu_sound.h"
 #include "atari.h"
@@ -19,19 +19,19 @@
 #endif
 
 /***************************************************************************
- * SDL's events, without SDL                                               *
+ * Key and joystick events                                                 *
  ***************************************************************************/
-/* atari.c turns the keyboard and joystick into SDL events and pushes them;
+/* atari.c turns the keyboard and joystick into events (keys.h) and pushes them;
  * keyboard_update() below takes them out again */
 
 #define QUEUE 128
 
-static SDL_Event queue[QUEUE];
+static InputEvent queue[QUEUE];
 static int queue_in, queue_out;
-static SDLMod mod_state;
+static KeyMod mod_state;
 static char caption[64] = "sz81";
 
-int SDL_PushEvent(SDL_Event *event) {
+int push_event(InputEvent *event) {
 	int next = (queue_in + 1) % QUEUE;
 
 	if (next == queue_out) return -1;	/* full: drop it */
@@ -40,18 +40,18 @@ int SDL_PushEvent(SDL_Event *event) {
 	return 0;
 }
 
-int SDL_PollEvent(SDL_Event *event) {
+int poll_event(InputEvent *event) {
 	if (queue_out == queue_in) return 0;
 	if (event) *event = queue[queue_out];
 	queue_out = (queue_out + 1) % QUEUE;
 	return 1;
 }
 
-SDLMod SDL_GetModState(void) { return mod_state; }
-void SDL_SetModState(SDLMod mod) { mod_state = mod; }
-Uint8 SDL_GetAppState(void) { return nv_focus() ? SDL_APPINPUTFOCUS : 0; }
+KeyMod key_get_mods(void) { return mod_state; }
+void key_set_mods(KeyMod mod) { mod_state = mod; }
+uint8_t get_app_state(void) { return nv_focus() ? APP_INPUTFOCUS : 0; }
 
-void SDL_WM_SetCaption(const char *title, const char *icon) {
+void set_caption(const char *title, const char *icon) {
 	(void)icon;
 	snprintf(caption, sizeof(caption), "%s", title);
 }
@@ -62,12 +62,12 @@ void SDL_WM_SetCaption(const char *title, const char *icon) {
 /* sz81's pop-up messages are shown in the window's title for their time */
 
 static char note[72];
-static Uint32 note_until;
+static uint32_t note_until;
 
 int notification_show(int funcid, struct Notification *notification) {
 	if (funcid == NOTIFICATION_SHOW && notification != NULL) {
 		snprintf(note, sizeof(note), "%s: %s", notification->title, notification->text);
-		note_until = SDL_GetTicks() + notification->timeout;
+		note_until = get_ticks() + notification->timeout;
 	} else if (funcid == NOTIFICATION_KILL) {
 		note[0] = 0;
 	} else if (funcid == NOTIFICATION_ACTIVE) {
@@ -80,9 +80,9 @@ static void title_update(void) {
 	static char shown[160];
 	char title[160];
 
-	if (note[0] && (long)(SDL_GetTicks() - note_until) >= 0) note[0] = 0;
+	if (note[0] && (long)(get_ticks() - note_until) >= 0) note[0] = 0;
 	snprintf(title, sizeof(title), " %s%s%s%s%s ", caption,
-		sdl_emulator.paused ? " - Paused" : "", note[0] ? " - " : "", note, "");
+		emulator.paused ? " - Paused" : "", note[0] ? " - " : "", note, "");
 	if (strcmp(title, shown)) {
 		strcpy(shown, title);
 		nv_title(shown);
@@ -101,7 +101,7 @@ void toggle_ldfile_state(void) {
 	/* This will return NULL if the user cancelled */
 	if ((atari_file_request_retval = atari_file_request("Load program")) != NULL) {
 		load_file_dialog.method = LOAD_FILE_METHOD_FORCEDLOAD;
-		sdl_emulator.autoload = TRUE;
+		emulator.autoload = TRUE;
 		emulator_reset();
 	}
 }
@@ -110,11 +110,11 @@ void toggle_sstate_state(int mode) {
 	(void)atari_sstate_dialog(mode);
 }
 
-/* As sz81's own (sdl_input.c): a held key is pushed again after a delay,
+/* As sz81's own (in its former SDL front end): a held key is pushed again after a delay,
  * then at an interval; here only the volume keys ask for it */
-void key_repeat_manager(int funcid, SDL_Event *event, int eventid) {
+void key_repeat_manager(int funcid, InputEvent *event, int eventid) {
 	static int interval = 0, last_eventid = 0, init = TRUE;
-	static SDL_Event repeatevent;
+	static InputEvent repeatevent;
 		
 	if (init) {
 		init = FALSE;
@@ -122,10 +122,10 @@ void key_repeat_manager(int funcid, SDL_Event *event, int eventid) {
 	}
 
 	if (funcid == KRM_FUNC_RELEASE) {
-		repeatevent.type = SDL_NOEVENT;
+		repeatevent.type = EV_NONE;
 		last_eventid = eventid;
 		/* Reset to the initial delay (* 2 as this is currently running at half the emulation Hz) */
-		interval = sdl_key_repeat.delay / sdl_emulator.speed / 2;
+		interval = key_repeat.delay / emulator.speed / 2;
 		/* When interval is 1 there can be some odd behaviour, presumably
 		 * because the event queue is being flooded with presses and so
 		 * I'm limiting it to 2 which stops this happening. At the default
@@ -133,12 +133,12 @@ void key_repeat_manager(int funcid, SDL_Event *event, int eventid) {
 		 * equates to 80ms */
 		if (interval < 2) interval = 2;
 	} else if (funcid == KRM_FUNC_TICK) {
-		if (repeatevent.type != SDL_NOEVENT) {
+		if (repeatevent.type != EV_NONE) {
 			if (--interval <= 0) {
 				/* Reset the interval (* 2 as this is currently running at half the emulator Hz) */
-				interval = sdl_key_repeat.interval / sdl_emulator.speed / 2;
+				interval = key_repeat.interval / emulator.speed / 2;
 				if (interval < 2) interval = 2;	/* See note above about this */
-				SDL_PushEvent(&repeatevent);
+				push_event(&repeatevent);
 			}
 		}
 	} else if (funcid == KRM_FUNC_REPEAT) {
@@ -148,7 +148,7 @@ void key_repeat_manager(int funcid, SDL_Event *event, int eventid) {
 	}
 }
 
-int sdl_video_setmode(void) {
+int video_setmode(void) {
 	return !nv_open_window(disp.width, disp.height, video.scale);
 }
 
@@ -165,8 +165,8 @@ void save_screenshot(void) {
 		png_save_chroma(path, scrnbmp, scrnbmpc, disp.width, disp.height,
 			disp.stride_byte, video.scale, chroma_rgb) :
 		png_save_mono(path, scrnbmp, disp.width, disp.height, disp.stride_byte,
-			video.scale, sdl_emulator.invert ? colours.emu_bg : colours.emu_fg,
-			sdl_emulator.invert ? colours.emu_fg : colours.emu_bg)) {
+			video.scale, emulator.invert ? colours.emu_bg : colours.emu_fg,
+			emulator.invert ? colours.emu_fg : colours.emu_bg)) {
 		struct Notification n;
 
 		fprintf(stderr, "%s: Cannot save screenshot %s\n", __func__, path);
@@ -189,8 +189,8 @@ void update_scrn(void) {
 	/* Chroma colours are not inverted */
 	nv_picture(scrnbmp, chromamode ? scrnbmpc : NULL, disp.width, disp.height,
 		disp.stride_byte, video.scale,
-		sdl_emulator.invert ? colours.emu_bg : colours.emu_fg,
-		sdl_emulator.invert ? colours.emu_fg : colours.emu_bg);
+		emulator.invert ? colours.emu_bg : colours.emu_fg,
+		emulator.invert ? colours.emu_fg : colours.emu_bg);
 }
 
 /***************************************************************************
@@ -200,13 +200,13 @@ void update_scrn(void) {
 static void volume_step(int by) {
 	struct Notification n;
 
-	if (by < 0 ? sdl_sound.volume <= 0 : sdl_sound.volume >= 128) return;
-	sdl_sound.volume += by;
-	if (sdl_sound.state && (sdl_sound.device == DEVICE_QUICKSILVA ||
-			sdl_sound.device == DEVICE_ZONX))
+	if (by < 0 ? audio.volume <= 0 : audio.volume >= 128) return;
+	audio.volume += by;
+	if (audio.state && (audio.device == DEVICE_QUICKSILVA ||
+			audio.device == DEVICE_ZONX))
 		sound_ay_setvol();
 	strcpy(n.title, "Sound");
-	sprintf(n.text, "Volume:%i", sdl_sound.volume);
+	sprintf(n.text, "Volume:%i", audio.volume);
 	n.timeout = NOTIFICATION_TIMEOUT_750;
 	notification_show(NOTIFICATION_SHOW, &n);
 	rcfile.rewrite = TRUE;
@@ -214,11 +214,11 @@ static void volume_step(int by) {
 
 /* The keys sz81 uses itself, as its manage_all_input(). event: the one
  * that brought the key, for the repeat */
-static void control_key(int sym, int pressed, SDL_Event *event) {
-	if (sym == SDLK_MINUS || sym == SDLK_EQUALS) {
+static void control_key(int sym, int pressed, InputEvent *event) {
+	if (sym == KEY_MINUS || sym == KEY_EQUALS) {
 		if (pressed) {
 			key_repeat_manager(KRM_FUNC_REPEAT, event, sym);
-			volume_step(sym == SDLK_MINUS ? -2 : 2);
+			volume_step(sym == KEY_MINUS ? -2 : 2);
 		} else {
 			key_repeat_manager(KRM_FUNC_RELEASE, NULL, 0);
 		}
@@ -226,38 +226,38 @@ static void control_key(int sym, int pressed, SDL_Event *event) {
 	}
 	if (!pressed) return;
 	switch (sym) {
-		case SDLK_F1:		/* the keyboard window */
-		case SDLK_F2:		/* the settings */
+		case KEY_F1:		/* the keyboard window */
+		case KEY_F2:		/* the settings */
 			atari_function_key(sym);
 			break;
-		case SDLK_F3:
+		case KEY_F3:
 			toggle_ldfile_state();
 			break;
-		case SDLK_F4:
+		case KEY_F4:
 			toggle_sstate_state(SSTATE_MODE_SAVE);
 			break;
-		case SDLK_F5:
+		case KEY_F5:
 			toggle_sstate_state(SSTATE_MODE_LOAD);
 			break;
-		case SDLK_F8:
-			sdl_emulator.invert = !sdl_emulator.invert;
+		case KEY_F8:
+			emulator.invert = !emulator.invert;
 			rcfile.rewrite = TRUE;
 			refresh_screen = 1;
 			break;
-		case SDLK_F10:
+		case KEY_F10:
 			emulator_exit();
 			break;
-		case SDLK_F12:
+		case KEY_F12:
 			emulator_reset();
 			break;
-		case SDLK_PAUSE:
+		case KEY_PAUSE:
 			toggle_emulator_paused(FALSE);
 			break;
-		case SDLK_PRINT:
+		case KEY_PRINT:
 			save_screenshot();
 			break;
-		case SDLK_ESCAPE:
-			if (sdl_emulator.paused) toggle_emulator_paused(FALSE);
+		case KEY_ESCAPE:
+			if (emulator.paused) toggle_emulator_paused(FALSE);
 			break;
 	}
 }
@@ -267,36 +267,36 @@ static void control_key(int sym, int pressed, SDL_Event *event) {
  * call, so that the emulated machine can follow */
 int keyboard_update(void) {
 	static int skip = TRUE, started;
-	SDL_Event event;
+	InputEvent event;
 	int device, id, mod_id, state, count;
 
 	if (!started) {		/* nothing from before the first frame */
 		started = TRUE;
-		while (SDL_PollEvent(&event))
+		while (poll_event(&event))
 			;
 	}
 
 	if ((skip = !skip)) return FALSE;
 	key_repeat_manager(KRM_FUNC_TICK, NULL, 0);
-	while (SDL_PollEvent(&event)) {
+	while (poll_event(&event)) {
 		device = id = mod_id = state = UNDEFINED;
 		switch (event.type) {
-			case SDL_KEYUP:
-			case SDL_KEYDOWN:
+			case EV_KEYUP:
+			case EV_KEYDOWN:
 				device = DEVICE_KEYBOARD;
 				id = event.key.keysym.sym;
 				state = event.key.state;
 				break;
-			case SDL_JOYBUTTONUP:
-			case SDL_JOYBUTTONDOWN:
+			case EV_JOYBUTTONUP:
+			case EV_JOYBUTTONDOWN:
 				device = DEVICE_JOYSTICK;
 				id = event.jbutton.button;
 				state = event.jbutton.state;
 				break;
-			case SDL_QUIT:
+			case EV_QUIT:
 				device = DEVICE_KEYBOARD;
-				id = SDLK_F10;
-				state = SDL_PRESSED;
+				id = KEY_F10;
+				state = EV_PRESSED;
 				break;
 		}
 		if (device == UNDEFINED) continue;
@@ -312,8 +312,8 @@ int keyboard_update(void) {
 			}
 		}
 		if (device != DEVICE_KEYBOARD || id < 0 || id >= MAX_KEYCODES) continue;
-		control_key(id, state == SDL_PRESSED, &event);
-		keyboard_buffer[id] = state == SDL_PRESSED ? SDL_PRESSED : SDL_RELEASED;
+		control_key(id, state == EV_PRESSED, &event);
+		keyboard_buffer[id] = state == EV_PRESSED ? EV_PRESSED : EV_RELEASED;
 		if (mod_id >= 0 && mod_id < MAX_KEYCODES)
 			keyboard_buffer[mod_id] = keyboard_buffer[id];
 		return TRUE;
@@ -385,19 +385,19 @@ int sz81_main(int argc, char *argv[]) {
 	atexit(clean_up);
 	local_data_dir_init();
 	console_to_log();
-	if (sdl_com_line_process(argc, argv)) return 1;
+	if (com_line_process(argc, argv)) return 1;
 	initdisplay();
-	if (sdl_video_setmode()) return 1;
+	if (video_setmode()) return 1;
 	/* The keyboard, and the joystick (atari.c reads port 1); the Mac test
-	 * has none, as its SDL build */
+	 * has none */
 	#ifndef SZ81_HOST
 		emu_remaps_init(TRUE, "Joystick port 1");
 	#else
 		emu_remaps_init(FALSE, "");
 	#endif
-	sdl_rcfile_read();
+	rcfile_read();
 	atari_palette_load(NULL);
-	if (sdl_zxroms_init()) {
+	if (zxroms_init()) {
 		nv_alert("[3][sz81 cannot read its ROMs.|They belong in the data folder|next to the program.][ Quit ]");
 		return 1;
 	}
@@ -406,18 +406,14 @@ int sz81_main(int argc, char *argv[]) {
 	while (interrupted != INTERRUPT_EMULATOR_EXIT) {
 		interrupted = 0;
 		setDisplayBoundaries();
-		sdl_zxprinter_init();
+		zxprinter_init();
 		initmem();
-		#ifdef OSS_SOUND_SUPPORT
 			if (sound) sound_init();
-		#endif
 		mainloop();
-		#ifdef OSS_SOUND_SUPPORT
 			if (sound_enabled) {
 				sound_end();
 				sound_reset();
 			}
-		#endif
 		zxpclose();
 		z80_reset();
 		common_reset();

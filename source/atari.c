@@ -22,7 +22,7 @@
 #include <mint/ostruct.h>
 #include <mint/falcon.h>
 #include <zlib.h>
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "atari.h"
 #include "atari/sz81_rsc.h"
 #include "atari/cftabs.h"
@@ -106,7 +106,7 @@ static long hook_handler, joy_handler;	/* our handlers in hook_mem */
 static int hook_active, joy_active, term_hooked, mint;
 static long cpu;
 static unsigned short tos_version;
-static SDLKey scan_sym[128];
+static KeySym scan_sym[128];
 
 static long super_tos_version(void) {
 	char *sysbase = *(char **)0x4f2;
@@ -217,35 +217,35 @@ static void on_signal(int sig) {
 	raise(sig);
 }
 
-/* The SDLKey for a scancode, from the keyboard's own unshifted table so
+/* The KeySym for a scancode, from the keyboard's own unshifted table so
  * that the layout is respected */
-static SDLKey key_for_scancode(int sc, int c) {
+static KeySym key_for_scancode(int sc, int c) {
 	switch (sc) {
-		case 0x01: return SDLK_ESCAPE;
-		case 0x0e: return SDLK_BACKSPACE;
-		case 0x0f: return SDLK_TAB;
-		case 0x1c: return SDLK_RETURN;
-		case SC_CTRL: return SDLK_LCTRL;
-		case SC_LSHIFT: return SDLK_LSHIFT;
-		case SC_RSHIFT: return SDLK_RSHIFT;
-		case SC_ALT: return SDLK_LALT;
-		case 0x39: return SDLK_SPACE;
-		case SC_CAPS: return SDLK_CAPSLOCK;
-		case 0x47: return SDLK_HOME;
-		case 0x48: return SDLK_UP;
-		case 0x4b: return SDLK_LEFT;
-		case 0x4d: return SDLK_RIGHT;
-		case 0x50: return SDLK_DOWN;
-		case 0x52: return SDLK_INSERT;
-		case 0x53: return SDLK_DELETE;
-		case 0x61: return SDLK_UNDO;
-		case 0x62: return SDLK_HELP;
-		case 0x72: return SDLK_KP_ENTER;
+		case 0x01: return KEY_ESCAPE;
+		case 0x0e: return KEY_BACKSPACE;
+		case 0x0f: return KEY_TAB;
+		case 0x1c: return KEY_RETURN;
+		case SC_CTRL: return KEY_LCTRL;
+		case SC_LSHIFT: return KEY_LSHIFT;
+		case SC_RSHIFT: return KEY_RSHIFT;
+		case SC_ALT: return KEY_LALT;
+		case 0x39: return KEY_SPACE;
+		case SC_CAPS: return KEY_CAPSLOCK;
+		case 0x47: return KEY_HOME;
+		case 0x48: return KEY_UP;
+		case 0x4b: return KEY_LEFT;
+		case 0x4d: return KEY_RIGHT;
+		case 0x50: return KEY_DOWN;
+		case 0x52: return KEY_INSERT;
+		case 0x53: return KEY_DELETE;
+		case 0x61: return KEY_UNDO;
+		case 0x62: return KEY_HELP;
+		case 0x72: return KEY_KP_ENTER;
 	}
-	if (sc >= 0x3b && sc <= 0x44) return SDLK_F1 + sc - 0x3b;
+	if (sc >= 0x3b && sc <= 0x44) return KEY_F1 + sc - 0x3b;
 	if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-	if (c > ' ' && c < 127) return (SDLKey)c;
-	return SDLK_UNKNOWN;
+	if (c > ' ' && c < 127) return (KeySym)c;
+	return KEY_UNKNOWN;
 }
 
 static int ikbd_install(void) {
@@ -338,20 +338,20 @@ static void set_mod_state(const unsigned char *down) {
 	if (down[SC_RSHIFT]) mod |= KMOD_RSHIFT;
 	if (down[SC_CTRL]) mod |= KMOD_LCTRL;
 	if (down[SC_ALT]) mod |= KMOD_LALT;
-	SDL_SetModState((SDLMod)mod);
+	key_set_mods((KeyMod)mod);
 }
 
 static void push_key(int sc, int pressed) {
-	SDL_Event event;
+	InputEvent event;
 
-	if (scan_sym[sc] == SDLK_UNKNOWN) return;
+	if (scan_sym[sc] == KEY_UNKNOWN) return;
 	memset(&event, 0, sizeof(event));
-	event.type = pressed ? SDL_KEYDOWN : SDL_KEYUP;
-	event.key.state = pressed ? SDL_PRESSED : SDL_RELEASED;
+	event.type = pressed ? EV_KEYDOWN : EV_KEYUP;
+	event.key.state = pressed ? EV_PRESSED : EV_RELEASED;
 	event.key.keysym.scancode = sc;
 	event.key.keysym.sym = scan_sym[sc];
-	event.key.keysym.mod = SDL_GetModState();
-	SDL_PushEvent(&event);
+	event.key.keysym.mod = key_get_mods();
+	push_event(&event);
 }
 
 static int menu_pick;	/* menu item waiting to be acted on, 0 if none */
@@ -368,7 +368,7 @@ static int ss_exit(WDIALOG *wd, short obj);
 static int st_is_open(void);
 static void joy_pump(int focus);
 
-/* Turn the key changes since the last pump into SDL key events: modifier
+/* Turn the key changes since the last pump into key events: modifier
  * presses first, so Shift+P reaches the ZX81 as Shift+P, and modifier
  * releases last. A key pressed and released between two pumps still gives
  * a press and a release. */
@@ -385,7 +385,7 @@ static void ikbd_pump(void) {
 	if (top >= 0 && top == ab_handle) {
 		if (khit[SC_RETURN] || khit[SC_ENTER] || khit[SC_ESC]) ab_close_pending = TRUE;
 		for (sc = 1; sc < 128; sc++)
-			if (khit[sc] && kdown[SC_ALT] && scan_sym[sc] == SDLK_o) ab_close_pending = TRUE;
+			if (khit[sc] && kdown[SC_ALT] && scan_sym[sc] == KEY_o) ab_close_pending = TRUE;
 		focus = FALSE;
 	} else if (top >= 0 && dlg_is_window(top)) {
 		for (sc = 0; sc < 128; sc++)
@@ -396,7 +396,7 @@ static void ikbd_pump(void) {
 				dlg_key(sc, now);
 		focus = FALSE;
 	} else {
-		focus = (SDL_GetAppState() & SDL_APPINPUTFOCUS) != 0
+		focus = (get_app_state() & APP_INPUTFOCUS) != 0
 			|| (top >= 0 && top == kb_handle);
 	}
 	for (sc = 0; sc < 128; sc++) {
@@ -473,7 +473,7 @@ static void ikbd_resync(void) {
 #define KB_MAX_PENS 64
 
 static const struct {
-	Uint8 r, g, b;
+	uint8_t r, g, b;
 	short pen;
 } kb_base[] = {
 	{   0,   0,   0, G_BLACK },
@@ -523,22 +523,22 @@ static const short kb_keys[2][KB_KEYS][4] = {
 	},
 };
 
-/* The PC keys sz81 reads for the ZX keys (sdl_main.c check_events) */
-static const SDLKey kb_syms[KB_KEYS] = {
-	SDLK_1, SDLK_2, SDLK_3, SDLK_4, SDLK_5, SDLK_6, SDLK_7, SDLK_8, SDLK_9, SDLK_0,
-	SDLK_q, SDLK_w, SDLK_e, SDLK_r, SDLK_t, SDLK_y, SDLK_u, SDLK_i, SDLK_o, SDLK_p,
-	SDLK_a, SDLK_s, SDLK_d, SDLK_f, SDLK_g, SDLK_h, SDLK_j, SDLK_k, SDLK_l, SDLK_RETURN,
-	SDLK_LSHIFT, SDLK_z, SDLK_x, SDLK_c, SDLK_v, SDLK_b, SDLK_n, SDLK_m, SDLK_PERIOD, SDLK_SPACE,
+/* The PC keys sz81 reads for the ZX keys (emu_keys.c emu_matrix_update) */
+static const KeySym kb_syms[KB_KEYS] = {
+	KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0,
+	KEY_q, KEY_w, KEY_e, KEY_r, KEY_t, KEY_y, KEY_u, KEY_i, KEY_o, KEY_p,
+	KEY_a, KEY_s, KEY_d, KEY_f, KEY_g, KEY_h, KEY_j, KEY_k, KEY_l, KEY_RETURN,
+	KEY_LSHIFT, KEY_z, KEY_x, KEY_c, KEY_v, KEY_b, KEY_n, KEY_m, KEY_PERIOD, KEY_SPACE,
 };
 
 static short kb_slot_base[KB_MAX_PENS];	/* kb_base entry of each mask */
 static short kb_key_base[KB_KEYS];		/* kb_base entry of each key face */
 static short kb_lit_pen;				/* pen of a lit key */
 static unsigned char kb_lit[KB_KEYS];	/* drawn in yellow */
-static Uint32 kb_lit_until[KB_KEYS];
+static uint32_t kb_lit_until[KB_KEYS];
 static int kb_click = -1;				/* key held by the mouse */
 static int kb_shift_latched;
-static Uint32 kb_click_until;
+static uint32_t kb_click_until;
 
 /* The mouse, read once a frame for all our windows. mouse_click is a new
  * press of the left button: one that evnt_multi reported since the last
@@ -636,7 +636,7 @@ static int kb_load(void) {
 	short slot[256], base_of[256], rgb[3];
 	long used[256], face_count[KB_NBASE];
 	int i, x, y, s, face, base, pen, on_key;
-	Uint8 *row;
+	uint8_t *row;
 
 	if (kb_machine == KB_PICTURE()) return TRUE;
 	kb_free();
@@ -956,16 +956,16 @@ static void kb_check_machine(void) {
 	kb_draw(&work);
 }
 
-/* A ZX key as an SDL key event, the way sz81 reads the PC keyboard */
+/* A ZX key as a key event, the way sz81 reads the PC keyboard */
 static void kb_send(int key, int pressed) {
-	SDL_Event event;
+	InputEvent event;
 
 	memset(&event, 0, sizeof(event));
-	event.type = pressed ? SDL_KEYDOWN : SDL_KEYUP;
-	event.key.state = pressed ? SDL_PRESSED : SDL_RELEASED;
+	event.type = pressed ? EV_KEYDOWN : EV_KEYUP;
+	event.key.state = pressed ? EV_PRESSED : EV_RELEASED;
 	event.key.keysym.sym = kb_syms[key];
-	event.key.keysym.mod = SDL_GetModState();
-	SDL_PushEvent(&event);
+	event.key.keysym.mod = key_get_mods();
+	push_event(&event);
 }
 
 /* The mouse no longer holds a key: release it and a latched SHIFT */
@@ -1007,7 +1007,7 @@ static int kb_key_at(short mx, short my) {
 static void kb_poll(void) {
 	short mx, my, mb;
 	GRECT work, kr;
-	Uint32 now;
+	uint32_t now;
 	int i, lit;
 
 	if (kb_handle < 0 || kb_machine < 0) return;
@@ -1029,14 +1029,14 @@ static void kb_poll(void) {
 			kb_click_until = now + KB_CLICK_MS;
 		}
 	}
-	if (!(mb & 1) && kb_click >= 0 && (Sint32)(now - kb_click_until) >= 0)
+	if (!(mb & 1) && kb_click >= 0 && (int32_t)(now - kb_click_until) >= 0)
 		kb_release_click();
 
 	wind_get_grect(kb_handle, WF_WORKXYWH, &work);
 	for (i = 0; i < KB_KEYS; i++) {
 		if (kb_key_down(i) || i == kb_click || (i == KB_SHIFT && kb_shift_latched))
 			kb_lit_until[i] = now + KB_LIT_MS;
-		lit = (Sint32)(kb_lit_until[i] - now) > 0;
+		lit = (int32_t)(kb_lit_until[i] - now) > 0;
 		if (lit == kb_lit[i]) continue;
 		kb_lit[i] = lit;
 		kr.g_x = work.g_x + kb_keys[kb_machine][i][0];
@@ -1176,7 +1176,7 @@ static int ab_load(void) {
 	int *err, *cur, *nxt, *tmp;
 	int i, x, y, s, r, g, b, best, p;
 	long d, bestd;
-	Uint8 *row;
+	uint8_t *row;
 
 	if (ab_npens) return TRUE;
 	strcpy(filename, PACKAGE_DATA_DIR);
@@ -1664,24 +1664,24 @@ static const int hw_chrgens[3] = { CHRGENSINCLAIR, CHRGENQS, CHRGENCHR16 };
 static void hw_fill(OBJECT *t) {
 	int i, ram = 4;
 
-	radio_set(t, HW(HW_ZX80), 3, *sdl_emulator.model == MODEL_ZX81 ? 2 :
-		*sdl_emulator.model == MODEL_ZX80_8K ? 1 : 0);
+	radio_set(t, HW(HW_ZX80), 3, *emulator.model == MODEL_ZX81 ? 2 :
+		*emulator.model == MODEL_ZX80_8K ? 1 : 0);
 	for (i = 0; i < HW_RAM_N; i++)
-		if (hw_ram_sizes[i] == sdl_emulator.ramsize) ram = i;
+		if (hw_ram_sizes[i] == emulator.ramsize) ram = i;
 	pop_show(t, HW(HW_RAM), PU_RAM, ram);
-	set_state(t, HW(HW_M1NOT), OS_SELECTED, sdl_emulator.m1not != 0);
-	pop_show(t, HW(HW_FSKIP), PU_FSKIP, sdl_emulator.frameskip);
-	pop_show(t, HW(HW_SPEED), PU_SPEED, sdl_emulator.speed / 10 - 1);
-	set_state(t, HW(HW_WRX), OS_SELECTED, sdl_emulator.wrx != HIRESDISABLED);
-	radio_set(t, HW(HW_UDGNONE), 3, sdl_emulator.chrgen == CHRGENQS ? 1 :
-		sdl_emulator.chrgen == CHRGENCHR16 ? 2 : 0);
+	set_state(t, HW(HW_M1NOT), OS_SELECTED, emulator.m1not != 0);
+	pop_show(t, HW(HW_FSKIP), PU_FSKIP, emulator.frameskip);
+	pop_show(t, HW(HW_SPEED), PU_SPEED, emulator.speed / 10 - 1);
+	set_state(t, HW(HW_WRX), OS_SELECTED, emulator.wrx != HIRESDISABLED);
+	radio_set(t, HW(HW_UDGNONE), 3, emulator.chrgen == CHRGENQS ? 1 :
+		emulator.chrgen == CHRGENCHR16 ? 2 : 0);
 }
 
 /* On exit: returns TRUE if the new hardware resets the machine */
 static int hw_resets(OBJECT *t) {
-	return hw_models[radio_get(t, HW(HW_ZX80), 3)] != *sdl_emulator.model ||
-		hw_ram_sizes[pop_choice(t, HW(HW_RAM), PU_RAM)] != sdl_emulator.ramsize ||
-		(get_state(t, HW(HW_M1NOT), OS_SELECTED) ? 1 : 0) != sdl_emulator.m1not;
+	return hw_models[radio_get(t, HW(HW_ZX80), 3)] != *emulator.model ||
+		hw_ram_sizes[pop_choice(t, HW(HW_RAM), PU_RAM)] != emulator.ramsize ||
+		(get_state(t, HW(HW_M1NOT), OS_SELECTED) ? 1 : 0) != emulator.m1not;
 }
 
 static void hw_apply(OBJECT *t) {
@@ -1689,15 +1689,15 @@ static void hw_apply(OBJECT *t) {
 
 	/* sz81's component executive notices the changes and resets the
 	 * machine or switches the graphics */
-	*sdl_emulator.model = hw_models[radio_get(t, HW(HW_ZX80), 3)];
-	sdl_emulator.ramsize = hw_ram_sizes[pop_choice(t, HW(HW_RAM), PU_RAM)];
-	sdl_emulator.m1not = get_state(t, HW(HW_M1NOT), OS_SELECTED) ? 1 : 0;
-	sdl_emulator.frameskip = pop_choice(t, HW(HW_FSKIP), PU_FSKIP);
-	sdl_emulator.wrx = get_state(t, HW(HW_WRX), OS_SELECTED) ? HIRESWRX : HIRESDISABLED;
-	sdl_emulator.chrgen = hw_chrgens[radio_get(t, HW(HW_UDGNONE), 3)];
-	if (speed != sdl_emulator.speed) {
-		sdl_emulator.speed = speed;
-		if (sdl_sound.state) sound_framesiz_init();
+	*emulator.model = hw_models[radio_get(t, HW(HW_ZX80), 3)];
+	emulator.ramsize = hw_ram_sizes[pop_choice(t, HW(HW_RAM), PU_RAM)];
+	emulator.m1not = get_state(t, HW(HW_M1NOT), OS_SELECTED) ? 1 : 0;
+	emulator.frameskip = pop_choice(t, HW(HW_FSKIP), PU_FSKIP);
+	emulator.wrx = get_state(t, HW(HW_WRX), OS_SELECTED) ? HIRESWRX : HIRESDISABLED;
+	emulator.chrgen = hw_chrgens[radio_get(t, HW(HW_UDGNONE), 3)];
+	if (speed != emulator.speed) {
+		emulator.speed = speed;
+		if (audio.state) sound_framesiz_init();
 	}
 }
 
@@ -1748,10 +1748,10 @@ static void sd_fill(OBJECT *t) {
 	int i, dev = 0;
 
 	for (i = 0; i < 4; i++)
-		if (sd_devices[i] == sdl_sound.device) dev = i;
+		if (sd_devices[i] == audio.device) dev = i;
 	radio_set(t, SD(SD_NONE), 4, dev);
-	set_state(t, SD(SD_ACB), OS_SELECTED, sdl_sound.stereo != 0);
-	field_set_int(t, SD(SD_VOL), sdl_sound.volume);
+	set_state(t, SD(SD_ACB), OS_SELECTED, audio.stereo != 0);
+	field_set_int(t, SD(SD_VOL), audio.volume);
 }
 
 static int sd_check(OBJECT *t) {
@@ -1770,13 +1770,13 @@ static int sd_resets(OBJECT *t) {
 	int stereo = get_state(t, SD(SD_ACB), OS_SELECTED) ? TRUE : FALSE;
 	int ay = device == DEVICE_QUICKSILVA || device == DEVICE_ZONX;
 
-	return device != sdl_sound.device || (ay && stereo != sdl_sound.stereo);
+	return device != audio.device || (ay && stereo != audio.stereo);
 }
 
 static void sd_apply(OBJECT *t) {
-	sdl_sound.device = sd_devices[radio_get(t, SD(SD_NONE), 4)];
-	sdl_sound.stereo = get_state(t, SD(SD_ACB), OS_SELECTED) ? TRUE : FALSE;
-	field_int(t, SD(SD_VOL), 0, 128, &sdl_sound.volume);
+	audio.device = sd_devices[radio_get(t, SD(SD_NONE), 4)];
+	audio.stereo = get_state(t, SD(SD_ACB), OS_SELECTED) ? TRUE : FALSE;
+	field_int(t, SD(SD_VOL), 0, 128, &audio.volume);
 }
 
 /* ------------------------------------------------------------ GUI options */
@@ -1787,7 +1787,7 @@ static void sd_apply(OBJECT *t) {
  * value, so the exact colours of a palette file stay as they are */
 static short gu_ink_pen, gu_paper_pen;	/* the colours the buttons started with */
 
-static short gu_pen(Uint32 rgb) {
+static short gu_pen(uint32_t rgb) {
 	short i, n = colsel_count(), best = 0, c[3];
 	long d, best_d = 0x7fffffffL;
 
@@ -1807,17 +1807,17 @@ static short gu_pen(Uint32 rgb) {
 	return best;
 }
 
-static Uint32 gu_rgb(short pen) {
+static uint32_t gu_rgb(short pen) {
 	short c[3];
 
 	vq_color(cf_vdi_handle, pen, 1, c);
-	return (Uint32)(c[0] * 255L / 1000) << 16 | (Uint32)(c[1] * 255L / 1000) << 8
-		| (Uint32)(c[2] * 255L / 1000);
+	return (uint32_t)(c[0] * 255L / 1000) << 16 | (uint32_t)(c[1] * 255L / 1000) << 8
+		| (uint32_t)(c[2] * 255L / 1000);
 }
 
 static void gu_fill(OBJECT *t) {
-	field_set_int(t, GU(GU_DELAY), sdl_key_repeat.delay);
-	field_set_int(t, GU(GU_INTERVAL), sdl_key_repeat.interval);
+	field_set_int(t, GU(GU_DELAY), key_repeat.delay);
+	field_set_int(t, GU(GU_INTERVAL), key_repeat.interval);
 	gu_ink_pen = gu_pen(colours.emu_fg & 0xffffff);
 	gu_paper_pen = gu_pen(colours.emu_bg & 0xffffff);
 	colsel_set(t, GU(GU_INK), gu_ink_pen);
@@ -1836,8 +1836,8 @@ static int gu_check(OBJECT *t) {
 static void gu_apply(OBJECT *t) {
 	short ink = colsel_get(t, GU(GU_INK)), paper = colsel_get(t, GU(GU_PAPER));
 
-	field_int(t, GU(GU_DELAY), 80, 520, &sdl_key_repeat.delay);
-	field_int(t, GU(GU_INTERVAL), 80, 520, &sdl_key_repeat.interval);
+	field_int(t, GU(GU_DELAY), 80, 520, &key_repeat.delay);
+	field_int(t, GU(GU_INTERVAL), 80, 520, &key_repeat.interval);
 	if (ink != gu_ink_pen) {
 		colours.emu_fg = gu_rgb(ink);
 		video.redraw = TRUE;
@@ -1866,7 +1866,7 @@ static int gu_touch(short pobj) {
 /* As in the Jupiter Ace emulator: a cross of boxes shows the keys that the
  * joystick in port 1 presses; click a box, then press a key. sz81 sees the
  * joystick as one fire button (0) and two axes, whose ends are buttons 1 to
- * 4: left, right, up, down (see SDL_JOYAXISMOTION in sdl_input.c). The keys
+ * 4: left, right, up, down (as sz81's former SDL front end did). The keys
  * are sz81 control remappings of these buttons, which go into its rcfile.
  * The order here: up, down, left, right, fire */
 #define JS_N 5
@@ -1875,8 +1875,8 @@ static int gu_touch(short pobj) {
 static const short js_objs[JS_N] = { JS_UP, JS_DOWN, JS_LEFT, JS_RIGHT, JS_FIRE };
 static const int js_ids[JS_N] = { 3, 4, 1, 2, 0 };
 static const unsigned char js_bits[JS_N] = { 0x01, 0x02, 0x04, 0x08, 0x80 };	/* IKBD */
-static const SDLKey js_default[JS_N] = { SDLK_7, SDLK_6, SDLK_5, SDLK_8, SDLK_0 };
-static SDLKey js_keys[JS_N];		/* the keys in the dialog */
+static const KeySym js_default[JS_N] = { KEY_7, KEY_6, KEY_5, KEY_8, KEY_0 };
+static KeySym js_keys[JS_N];		/* the keys in the dialog */
 static char js_names[JS_N][4];		/* the texts of the boxes */
 static int js_capture = -1;			/* the box waiting for a key, or -1 */
 static unsigned char joy_prev;		/* the joystick at the previous pump */
@@ -1892,16 +1892,16 @@ static int js_remap(int id) {
 	return -1;
 }
 
-/* On exit: returns the key of joystick button id, SDLK_UNKNOWN if none */
-static SDLKey js_key(int id) {
+/* On exit: returns the key of joystick button id, KEY_UNKNOWN if none */
+static KeySym js_key(int id) {
 	int r = js_remap(id);
 
 	if (r < 0 || ctrl_remaps[r].remap_device != DEVICE_KEYBOARD ||
-		ctrl_remaps[r].remap_id <= 0) return SDLK_UNKNOWN;
-	return (SDLKey)ctrl_remaps[r].remap_id;
+		ctrl_remaps[r].remap_id <= 0) return KEY_UNKNOWN;
+	return (KeySym)ctrl_remaps[r].remap_id;
 }
 
-static void js_set(int id, SDLKey key) {
+static void js_set(int id, KeySym key) {
 	int r = js_remap(id);
 
 	if (r < 0) {
@@ -1928,25 +1928,25 @@ static void js_defaults(void) {
 		js_set(js_ids[i], js_default[i]);
 }
 
-/* Keys of the ZX80/ZX81 keyboard. On exit: returns the key or SDLK_UNKNOWN */
-static SDLKey js_zx_key(SDLKey k) {
-	if ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) ||
-		k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_PERIOD || k == SDLK_LSHIFT)
+/* Keys of the ZX80/ZX81 keyboard. On exit: returns the key or KEY_UNKNOWN */
+static KeySym js_zx_key(KeySym k) {
+	if ((k >= KEY_a && k <= KEY_z) || (k >= KEY_0 && k <= KEY_9) ||
+		k == KEY_SPACE || k == KEY_RETURN || k == KEY_PERIOD || k == KEY_LSHIFT)
 		return k;
-	if (k == SDLK_KP_ENTER) return SDLK_RETURN;
-	if (k == SDLK_RSHIFT) return SDLK_LSHIFT;
-	return SDLK_UNKNOWN;
+	if (k == KEY_KP_ENTER) return KEY_RETURN;
+	if (k == KEY_RSHIFT) return KEY_LSHIFT;
+	return KEY_UNKNOWN;
 }
 
 /* Box i shows its key */
 static void js_show(int i) {
-	SDLKey k = js_keys[i];
+	KeySym k = js_keys[i];
 
-	if ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_PERIOD)
-		sprintf(js_names[i], "%c", k >= SDLK_a && k <= SDLK_z ? k - SDLK_a + 'A' : k);
-	else if (k == SDLK_SPACE) strcpy(js_names[i], "SPC");
-	else if (k == SDLK_RETURN) strcpy(js_names[i], "NL");
-	else if (k == SDLK_LSHIFT) strcpy(js_names[i], "SHF");
+	if ((k >= KEY_a && k <= KEY_z) || (k >= KEY_0 && k <= KEY_9) || k == KEY_PERIOD)
+		sprintf(js_names[i], "%c", k >= KEY_a && k <= KEY_z ? k - KEY_a + 'A' : k);
+	else if (k == KEY_SPACE) strcpy(js_names[i], "SPC");
+	else if (k == KEY_RETURN) strcpy(js_names[i], "NL");
+	else if (k == KEY_LSHIFT) strcpy(js_names[i], "SHF");
 	else sprintf(js_names[i], "%.3s", rs(FS_JS_NONE));
 }
 
@@ -1992,13 +1992,13 @@ static void js_wait(int i) {
 	js_hint(FS_JS_PRESS);
 }
 
-/* The wait is over: key for the box, or SDLK_UNKNOWN to leave it as it was */
-static void js_end(SDLKey key) {
+/* The wait is over: key for the box, or KEY_UNKNOWN to leave it as it was */
+static void js_end(KeySym key) {
 	int i = js_capture;
 
 	if (i < 0) return;
 	js_capture = -1;
-	if (key != SDLK_UNKNOWN) {
+	if (key != KEY_UNKNOWN) {
 		js_keys[i] = key;
 		js_show(i);
 	}
@@ -2010,14 +2010,14 @@ static void js_end(SDLKey key) {
 /* A key while a box waits: Escape and Undo end the wait, a key of the
  * ZX keyboard is taken, other keys are ignored */
 static void js_typed(int sc, short kstate) {
-	SDLKey k;
+	KeySym k;
 
 	if (sc == SC_ESC || sc == 0x61) {
-		js_end(SDLK_UNKNOWN);
+		js_end(KEY_UNKNOWN);
 		return;
 	}
 	if (kstate & (K_CTRL | K_ALT)) return;
-	if ((k = js_zx_key(scan_sym[sc])) != SDLK_UNKNOWN) js_end(k);
+	if ((k = js_zx_key(scan_sym[sc])) != KEY_UNKNOWN) js_end(k);
 }
 
 /* On exit: returns the box of a page object, or -1 */
@@ -2029,23 +2029,23 @@ static int js_box(short pobj) {
 	return -1;
 }
 
-/* From ikbd_pump: the joystick as SDL joystick button events, which sz81
+/* From ikbd_pump: the joystick as joystick button events, which sz81
  * remaps to keys. Only while sz81 has the keys; else all go up */
 static void joy_pump(int focus) {
 	unsigned char now = focus && joy_active ? *kjoy : 0;
-	SDL_Event event;
+	InputEvent event;
 	int i;
 
 	if (now == joy_prev) return;
 	for (i = 0; i < JS_N; i++) {
 		if (!((now ^ joy_prev) & js_bits[i])) continue;
-		if (js_key(js_ids[i]) == SDLK_UNKNOWN) continue;
+		if (js_key(js_ids[i]) == KEY_UNKNOWN) continue;
 		memset(&event, 0, sizeof(event));
-		event.type = now & js_bits[i] ? SDL_JOYBUTTONDOWN : SDL_JOYBUTTONUP;
+		event.type = now & js_bits[i] ? EV_JOYBUTTONDOWN : EV_JOYBUTTONUP;
 		event.jbutton.which = 0;
 		event.jbutton.button = js_ids[i];
-		event.jbutton.state = now & js_bits[i] ? SDL_PRESSED : SDL_RELEASED;
-		SDL_PushEvent(&event);
+		event.jbutton.state = now & js_bits[i] ? EV_PRESSED : EV_RELEASED;
+		push_event(&event);
 	}
 	joy_prev = now;
 }
@@ -2143,7 +2143,7 @@ static int st_exit(WDIALOG *wd, short obj) {
 
 	tabs_which(&st_tabs, obj, &page, &pobj);
 	if (js_capture >= 0 && !(page == PAGE_JOY && js_box(pobj) >= 0))
-		js_end(SDLK_UNKNOWN);
+		js_end(KEY_UNKNOWN);
 	if (tabs_wdial(&st_tabs, wd, obj)) return FALSE;	/* a tab */
 	obj &= 0x7FFF;		/* bit 15: double click */
 	switch (page) {
@@ -2178,7 +2178,7 @@ static void dlg_open(int page) {
 	if (st_is_open()) {
 		wind_set(st_wd->win_handle, WF_TOP, 0, 0, 0, 0);
 		if (page != st_tabs.active) {
-			js_end(SDLK_UNKNOWN);
+			js_end(KEY_UNKNOWN);
 			tabs_wdial(&st_tabs, st_wd, tabs_tab(&st_tabs, page));
 		}
 		return;
@@ -2369,14 +2369,14 @@ int atari_sstate_dialog(int mode) {
 		return TRUE;
 	}
 	if (mode == SSTATE_MODE_SAVE) {
-		if (sdl_save_file(ss_choice, SAVE_FILE_METHOD_STATESAVE))
+		if (save_file(ss_choice, SAVE_FILE_METHOD_STATESAVE))
 			rs_alert(AL_SSSAVE);
-	} else if (sdl_load_file(ss_choice, LOAD_FILE_METHOD_STATELOAD)) {
+	} else if (load_file(ss_choice, LOAD_FILE_METHOD_STATELOAD)) {
 		notification_show(NOTIFICATION_KILL, NULL);	/* sz81's "Failed" */
 		rs_alert(AL_SSLOAD);
 	} else {
 		refresh_screen = 1;
-		if (sdl_emulator.paused) toggle_emulator_paused(TRUE);
+		if (emulator.paused) toggle_emulator_paused(TRUE);
 	}
 	ikbd_resync();
 	return TRUE;
@@ -2391,13 +2391,13 @@ static int menu_shown;
 
 /* Control key shortcuts, also read from the IKBD hook */
 static const struct {
-	SDLKey key;
+	KeySym key;
 	int item;
 } shortcuts[] = {
-	{ SDLK_o, M_OPEN },
-	{ SDLK_t, M_SCREENSHOT },
-	{ SDLK_q, M_QUIT },
-	{ SDLK_k, M_KEYBOARD },
+	{ KEY_o, M_OPEN },
+	{ KEY_t, M_SCREENSHOT },
+	{ KEY_q, M_QUIT },
+	{ KEY_k, M_KEYBOARD },
 };
 
 /* The bar spans the whole screen */
@@ -2451,8 +2451,8 @@ static void menu_update_checks(void) {
 	static int invert = -1, keyboard = -1;
 
 	if (!menu_shown) return;
-	if (invert != sdl_emulator.invert) {
-		invert = sdl_emulator.invert;
+	if (invert != emulator.invert) {
+		invert = emulator.invert;
 		menu_icheck(menu, M_INVERT, invert ? 1 : 0);
 	}
 	if (keyboard != (kb_handle >= 0)) {
@@ -2465,7 +2465,7 @@ static void menu_do(int item);
 
 /* F1 and F2, which sz81 otherwise uses for its own keyboard and options */
 void atari_function_key(int sym) {
-	menu_pick = sym == SDLK_F1 ? M_KEYBOARD : M_HARDWARE;
+	menu_pick = sym == KEY_F1 ? M_KEYBOARD : M_HARDWARE;
 }
 
 static void menu_do(int item) {
@@ -2509,7 +2509,7 @@ static void menu_do(int item) {
 			break;
 		case M_INVERT:
 			/* As F8 */
-			sdl_emulator.invert = !sdl_emulator.invert;
+			emulator.invert = !emulator.invert;
 			rcfile.rewrite = TRUE;
 			refresh_screen = 1;
 			break;
@@ -2547,7 +2547,7 @@ static void update_title(void) {
 	if (machine == zx80 || zx80 < 0 || zx80 > 2) return;
 	machine = zx80;
 	sprintf(title, "sz81 - %s", names[machine]);
-	SDL_WM_SetCaption(title, "sz81");
+	set_caption(title, "sz81");
 }
 
 static int cf_inited;
@@ -2648,7 +2648,7 @@ char *atari_file_request(const char *title) {
 	static char fname[256];
 	char path[256], name[64] = "", *p;
 	short button = 0, ok;
-	SDL_Event event;
+	InputEvent event;
 
 	/* fsel wants a DOS path ending in a wildcard */
 	if (_unx2dos(load_file_dialog.dir, path, sizeof(path) - 8) < 0)
@@ -2673,7 +2673,7 @@ char *atari_file_request(const char *title) {
 	/* Keys and buttons were released while the AES had the IKBD */
 	keyboard_buffer_reset(TRUE, 0, 0);
 	key_repeat_manager(KRM_FUNC_RELEASE, NULL, 0);
-	while (SDL_PollEvent(&event));
+	while (poll_event(&event));
 	ikbd_resync();
 
 	if (!ok || !button || !*name)
@@ -2697,11 +2697,11 @@ char *atari_file_request(const char *title) {
 /* A palette file holds two RGB values written 0xRRGGBB, paper first, then
  * ink; anything else in the file is ignored. Returns TRUE if both were found */
 
-static int pal_read(const char *filename, Uint32 rgb[2]) {
+static int pal_read(const char *filename, uint32_t rgb[2]) {
 	FILE *fp;
 	char line[256], *p;
 	int n = 0, i, d;
-	Uint32 v;
+	uint32_t v;
 
 	if ((fp = fopen(filename, "r")) == NULL) return FALSE;
 	while (n < 2 && fgets(line, sizeof(line), fp)) {
@@ -2725,10 +2725,10 @@ static int pal_read(const char *filename, Uint32 rgb[2]) {
  * palettes/default.pal, else the built-in ZX80/81 colours. program is the
  * loaded file's path, or NULL at startup */
 void atari_palette_load(const char *program) {
-	static const Uint32 zx[2] = {0xf0f0e8, 0x202018};
+	static const uint32_t zx[2] = {0xf0f0e8, 0x202018};
 	char filename[512], *e;
 	const char *b;
-	Uint32 rgb[2];
+	uint32_t rgb[2];
 	int l;
 
 	strcpy(filename, startdir);

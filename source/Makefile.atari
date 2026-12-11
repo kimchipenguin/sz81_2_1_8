@@ -1,7 +1,6 @@
 # Atari ST/STE/TT/Falcon build using the m68k-atari-mint cross toolchain,
 # with GEMlib and CF-Lib. No SDL: native.c and native_gem.c are the front
-# end, and native/SDL/SDL.h stands in for the few types and key codes the
-# shared sources still name.
+# end; keys.h has the key codes and events.
 #
 # Run in the source folder; the binaries, sz81.rsc and dist/ go to the
 # folder above it (the project root), next to data/ and palettes/:
@@ -25,9 +24,6 @@ PACKAGE_DATA_DIR?=data
 # The project root: binaries, resource file and release folder
 ROOT=..
 
-# Comment this out if you don't want sound support.
-SOUNDDEF=-DOSS_SOUND_SUPPORT
-
 # CPUDIR names the object directories
 ifeq ($(CPU),-mcpu=5475)
 CPUDIR=m5475
@@ -40,7 +36,7 @@ else
 TARGET=$(ROOT)/sz81$(subst -m,_,$(CPU)).app
 endif
 endif
-SOURCES=common.c sound.c z80.c loadp.c sdl_loadsave.c emu_config.c \
+SOURCES=common.c sound.c z80.c loadp.c loadsave.c emu_config.c \
 	emu_control.c emu_keys.c emu_sound.c atari_sound.c pic.c pngmono.c \
 	chroma.c native.c native_gem.c atari.c cftabs.c colsel.c aesfix.c
 # The GEM modules in atari/: tab cards, colour popup, fixes for old AES
@@ -49,9 +45,9 @@ OBJDIR=obj-gem_$(subst -,_,$(CPUDIR))
 OBJECTS=$(patsubst %.c, $(OBJDIR)/%.o, $(SOURCES)) $(OBJDIR)/atari_ikbd.o
 VERSION=$(shell cat VERSION)
 
-CFLAGS=$(CPU) -O2 -fomit-frame-pointer -Inative -DSZ81_NATIVE
-CFLAGS+=-Wall -fcommon -Wno-unused-result -D_GNU_SOURCE=1 -DVERSION=\"$(VERSION)\" -DENABLE_EMULATION_SPEED_ADJUST \
-	-DPLATFORM_ATARI -DPACKAGE_DATA_DIR=\"$(PACKAGE_DATA_DIR)\" $(SOUNDDEF) -DLOAD_AND_SAVE
+CFLAGS=$(CPU) -O2 -fomit-frame-pointer
+CFLAGS+=-Wall -fcommon -Wno-unused-result -D_GNU_SOURCE=1 -DVERSION=\"$(VERSION)\" \
+	-DPACKAGE_DATA_DIR=\"$(PACKAGE_DATA_DIR)\"
 CFLAGS+=$(EXTRA_CFLAGS)
 # usound/: header for the sound XBIOS (see usound/ORIGIN)
 CFLAGS+=-Iusound

@@ -1,7 +1,7 @@
 /* bench.c - headless Z80/ZX81 core benchmark for Atari ST.
  *
  * Links only the emulator core (z80.c, common.c, sound.c, loadp.c) with
- * stubs for the SDL front-end hooks, boots the ROM, runs a fixed number
+ * stubs for the front-end hooks, boots the ROM, runs a fixed number
  * of emulated frames as fast as possible and reports the speed relative
  * to a real ZX81/ZX80 (50 frames per second).  The final screen bitmap
  * is written to BENCH.PBM so the emulation can be checked visually.
@@ -9,10 +9,9 @@
  * usage: bench [frames] [zx80]
  *
  * build, in source/:
- *   m68k-atari-mint-gcc -m68000 -O2 -fomit-frame-pointer -fcommon -Inative -I. \
- *     -DSZ81_NATIVE -DPLATFORM_ATARI -DOSS_SOUND_SUPPORT -DLOAD_AND_SAVE \
- *     -DVERSION=\"bench\" -DPACKAGE_DATA_DIR=\"data\" atari/bench.c z80.c common.c \
- *     sound.c loadp.c -o bench.tos
+ *   m68k-atari-mint-gcc -m68000 -O2 -fomit-frame-pointer -fcommon -I. \
+ *     -DVERSION=\"bench\" -DPACKAGE_DATA_DIR=\"data\" atari/bench.c z80.c \
+ *     common.c sound.c loadp.c -o bench.tos
  */
 
 #include <stdio.h>
@@ -22,12 +21,9 @@
 #include "../common.h"
 #include "../sound.h"
 #include "../z80.h"
-#include "../sdl.h"
-#include "../sdl_engine.h"
+#include "../sz81.h"
 #include "../loadp.h"
 
-/* No SDL here: keep a plain main() even where SDL_main.h renames it */
-#undef main
 
 extern void mainloop(void);
 extern void setDisplayBoundaries(void);
@@ -45,15 +41,15 @@ void check_events(void)
 
 /* frame_pause() spins on this until the timer says the next frame is due;
  * the benchmark runs unthrottled, so every frame is due at once. */
-void SDL_Delay(Uint32 ms) { signal_int_flag = 1; }
+void delay_ms(uint32_t ms) { signal_int_flag = 1; }
 void atari_idle(int ms) { signal_int_flag = 1; }
 
-int sdl_load_file(int parameter, int method) { return 1; }
-int sdl_save_file(int parameter, int method) { return 1; }
-int sdl_filetype_casecmp(char *filename, char *filetype) { return 1; }
-int sdl_sound_init(int freq, int *stereo, int *sixteenbit) { return 1; }
-void sdl_sound_frame(unsigned char *data, int len) { }
-void sdl_sound_end(void) { }
+int load_file(int parameter, int method) { return 1; }
+int save_file(int parameter, int method) { return 1; }
+int filetype_casecmp(char *filename, char *filetype) { return 1; }
+int audio_init(int freq, int *stereo, int *sixteenbit) { return 1; }
+void audio_frame(unsigned char *data, int len) { }
+void audio_end(void) { }
 
 static int load(const char *name, unsigned char *buf, size_t len)
 {
@@ -93,14 +89,14 @@ int main(int argc, char *argv[])
 		frames_wanted = atol(argv[1]);
 	zx80 = argc > 2 && !strcmp(argv[2], "zx80");
 
-	sdl_emulator.model = &zx80;
-	sdl_emulator.wrx = HIRESWRX;
-	sdl_emulator.chrgen = CHRGENSINCLAIR;
-	sdl_emulator.ramsize = 16;
-	sdl_emulator.speed = 20;
-	sdl_emulator.state = 1;
+	emulator.model = &zx80;
+	emulator.wrx = HIRESWRX;
+	emulator.chrgen = CHRGENSINCLAIR;
+	emulator.ramsize = 16;
+	emulator.speed = 20;
+	emulator.state = 1;
 
-	if (load("zx81.rom", sdl_zx81rom.data, 8192) || load("zx80.rom", sdl_zx80rom.data, 4096))
+	if (load("zx81.rom", zx81rom.data, 8192) || load("zx80.rom", zx80rom.data, 4096))
 		return 1;
 
 	initdisplay();

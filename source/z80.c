@@ -24,9 +24,9 @@
 #include <stdio.h>
 #include "common.h"
 #include "sound.h"
-#include "sdl_sound.h"
+#include "sz81.h"
 #include "z80.h"
-#include "sdl.h"
+#include "sz81.h"
 #include "loadp.h"
 
 #define RUN_ROM 2
@@ -77,9 +77,7 @@ static void setEmulatedTV(bool fiftyHz, uint16_t vtol);
 static void zx80_loop(void);
 static void zx81_loop(void);
 
-#ifdef LOAD_AND_SAVE
 static void loadAndSaveROM(void);
-#endif
 
 /* state variables to be preserved in a snap shot*/
 
@@ -149,8 +147,8 @@ static int adjustStartY=0;
 static int startX = 0;
 static int startY = 0;
 static int syncX = 0;
-static int endX = 0;
-static int endY = 0;
+int endX = 0;
+int endY = 0;
 
 /* variables that do not need to be preserved */
 
@@ -290,7 +288,6 @@ static void adjustChroma(bool start)
 }
 
 
-#ifdef LOAD_AND_SAVE
 static void loadAndSaveROM(void)
 {
   if (!running_rom)
@@ -300,11 +297,11 @@ static void loadAndSaveROM(void)
       int run_rom;
       if(!rom4k && de < 0x8000)
       {
-        run_rom = sdl_load_file(de, LOAD_FILE_METHOD_NAMEDLOAD);
+        run_rom = load_file(de, LOAD_FILE_METHOD_NAMEDLOAD);
       }
       else /* if((!rom4k && de >= 0x8000) || rom4k) */
       {
-        run_rom = sdl_load_file(rom4k ? hl : de, LOAD_FILE_METHOD_SELECTLOAD);
+        run_rom = load_file(rom4k ? hl : de, LOAD_FILE_METHOD_SELECTLOAD);
       }
       if ((!rom_patches.load.use_rom) || (run_rom != RUN_ROM))
       {
@@ -314,7 +311,7 @@ static void loadAndSaveROM(void)
     }
     else if (pc == rom_patches.save.start) // save
     {
-      int run_rom = sdl_save_file(hl, rom4k ? SAVE_FILE_METHOD_UNNAMEDSAVE : SAVE_FILE_METHOD_NAMEDSAVE);
+      int run_rom = save_file(hl, rom4k ? SAVE_FILE_METHOD_UNNAMEDSAVE : SAVE_FILE_METHOD_NAMEDSAVE);
       if ((!rom_patches.save.use_rom) || (run_rom != RUN_ROM))
       {
         pc = rom_patches.rstrtAddr;
@@ -330,7 +327,6 @@ static void loadAndSaveROM(void)
     }
   }
 }
-#endif
 
 static void vsync_raise(void)
 {
@@ -443,11 +439,11 @@ void mainloop()
   hsync_counter = 0;
   setEmulatedTV(!useNTSC, vertTol);
 
-  if (sdl_emulator.autoload)
+  if (emulator.autoload)
   {
-    sdl_emulator.autoload = 0;
+    emulator.autoload = 0;
     /* This could be an initial autoload or a later forcedload */
-    if (!sdl_load_file(0, LOAD_FILE_METHOD_DETECT))
+    if (!load_file(0, LOAD_FILE_METHOD_DETECT))
       /* wait for a real frame, to avoid an annoying frame `jump'. */
       framewait = 1;
   }
@@ -898,12 +894,10 @@ void zx80_loop(void)
     {
       videoFlipFlop3Q ? vsync_lower() : vsync_raise();
       // ZX80 HSYNC sound - excluded if Chroma
-#ifdef OSS_SOUND_SUPPORT
-      if ((sdl_sound.device == DEVICE_VSYNC) && frameNotSync)
+      if ((audio.device == DEVICE_VSYNC) && frameNotSync)
       {
         sound_beeper(videoFlipFlop3Q);
       }
-#endif
     }
 
     if (videoFlipFlop3Q && (sync_len > 0))
@@ -1354,7 +1348,7 @@ unsigned int in(int h, int l)
 
   if (h == 0x7f && l == 0xef)
   {
-    if (sdl_emulator.ramsize < 56)
+    if (emulator.ramsize < 56)
     {
 #ifdef DEBUG_CHROMA
       fprintf(stderr, "Insufficient RAM Size for Chroma!\n");
@@ -1366,24 +1360,20 @@ unsigned int in(int h, int l)
 
   if (!(l & 1))
   {
-#ifdef OSS_SOUND_SUPPORT
-    if ((sdl_sound.device == DEVICE_VSYNC) && frameNotSync)
+    if ((audio.device == DEVICE_VSYNC) && frameNotSync)
     {
       sound_beeper(0);
     }
-#endif
     LastInstruction = LASTINSTINFE;
 
     if (l == 0x7e)
       return 0; // for Lambda
 
-#ifdef LOAD_AND_SAVE
     if (running_rom)
     {
       data = useNTSC ? 0x40 : 0;
       data |= loadPGetBit() ? 0x0 : 0x80; // Reversed as use xor below
     }
-#endif
 
     switch (h)
     {
@@ -1433,12 +1423,10 @@ unsigned int in(int h, int l)
 
 unsigned int out(int h, int l, int a)
 {
-#ifdef OSS_SOUND_SUPPORT
-  if ((sdl_sound.device == DEVICE_VSYNC) && frameNotSync)
+  if ((audio.device == DEVICE_VSYNC) && frameNotSync)
   {
     sound_beeper(1);
   }
-#endif
 
   if (h==0x7f && l==0xef)
   {	/* chroma 80 and Chroma 81*/
@@ -1448,7 +1436,7 @@ unsigned int out(int h, int l, int a)
     chromamode = a&0x30;
     if (chromamode)
     {
-      if (sdl_emulator.ramsize < 56)
+      if (emulator.ramsize < 56)
       {
         chromamode = 0;
         printf("Insufficient RAM Size for Chroma!\n");

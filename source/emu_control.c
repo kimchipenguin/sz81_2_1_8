@@ -3,13 +3,13 @@
  * No SDL calls; what only the front end can do is a hook (emu.h). Moved
  * here from sdl_engine.c and sdl_input.c. */
 
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "emu.h"
 
 extern int zx80, ramsize;
 
-int sdl_emulator_ramsize = 16;      // Here so can handle save state
-int sdl_emulator_model = MODEL_ZX81;
+int emulator_ramsize = 16;      // Here so can handle save state
+int emulator_model = MODEL_ZX81;
 
 /***************************************************************************
  * Default Settings                                                        *
@@ -18,30 +18,24 @@ int sdl_emulator_model = MODEL_ZX81;
 
 void emu_defaults(void) {
 	joystick_dead_zone = JOYSTICK_DEAD_ZONE;
-	sdl_key_repeat.delay = KEY_REPEAT_DELAY;
-	sdl_key_repeat.interval = KEY_REPEAT_INTERVAL;
-	sdl_emulator.model = &zx80;		/* It's a lot easier to do this */
-	sdl_emulator.m1not = 0;
+	key_repeat.delay = KEY_REPEAT_DELAY;
+	key_repeat.interval = KEY_REPEAT_INTERVAL;
+	emulator.model = &zx80;		/* It's a lot easier to do this */
+	emulator.m1not = 0;
 #ifdef UDG_CHAR16
-	sdl_emulator.wrx = HIRESDISABLED;
-	sdl_emulator.chrgen = CHRGENCHR16;
+	emulator.wrx = HIRESDISABLED;
+	emulator.chrgen = CHRGENCHR16;
 #else
-	sdl_emulator.wrx = HIRESWRX;
-	sdl_emulator.chrgen = CHRGENSINCLAIR;
+	emulator.wrx = HIRESWRX;
+	emulator.chrgen = CHRGENSINCLAIR;
 #endif
-	sdl_emulator.frameskip = 0;		/* Make no skip the default */
-	sdl_emulator.ramsize = 16;		/* 16K is the default */
-	sdl_emulator.invert = 0;		/* Off is the default */
-	#if defined(PLATFORM_GP2X)
-		sdl_sound.volume = 30;
-	#elif defined(PLATFORM_RISCOS)
-		sdl_sound.volume = 20;
-	#else
-		sdl_sound.volume = 128;
-	#endif
-	sdl_sound.device = DEVICE_NONE;
-	sdl_sound.stereo = FALSE;
-	vkeyb.alpha = SDL_ALPHA_OPAQUE;
+	emulator.frameskip = 0;		/* Make no skip the default */
+	emulator.ramsize = 16;		/* 16K is the default */
+	emulator.invert = 0;		/* Off is the default */
+		audio.volume = 128;
+	audio.device = DEVICE_NONE;
+	audio.stereo = FALSE;
+	vkeyb.alpha = ALPHA_OPAQUE;
 	vkeyb.autohide = FALSE;
 	vkeyb.toggle_shift = FALSE;
 	colours.colour_key = 0xff0080;
@@ -60,20 +54,20 @@ void emu_defaults(void) {
 	colours.hs_ctb_pressed = 0xffc000;
 	colours.hs_options_selected = 0x00ff00;
 	colours.hs_options_pressed = 0xffc000;
-	sdl_com_line.fullscreen = UNDEFINED;
-	sdl_com_line.scale = UNDEFINED;
-	sdl_com_line.xres = UNDEFINED;
-	sdl_com_line.yres = UNDEFINED;
-	sdl_com_line.filename[0] = 0;
+	com_line.fullscreen = UNDEFINED;
+	com_line.scale = UNDEFINED;
+	com_line.xres = UNDEFINED;
+	com_line.yres = UNDEFINED;
+	com_line.filename[0] = 0;
 
-	sdl_emulator.state = TRUE;
-	sdl_emulator.speed = 20;		/* 1000ms/50Hz=20ms is the default */
-	sdl_emulator.autoload = FALSE;
-	sdl_emulator.paused = FALSE;
-	sdl_sound.state = FALSE;
+	emulator.state = TRUE;
+	emulator.speed = 20;		/* 1000ms/50Hz=20ms is the default */
+	emulator.autoload = FALSE;
+	emulator.paused = FALSE;
+	audio.state = FALSE;
 	rcfile.rewrite = FALSE;
-	sdl_zx80rom.state = FALSE;
-	sdl_zx81rom.state = FALSE;
+	zx80rom.state = FALSE;
+	zx81rom.state = FALSE;
 	show_input_id = FALSE;
 	strcpy(startdir, ""); getcwd(startdir, 256); startdir[255] = 0;
 	strcpy(load_file_dialog.dir, startdir);
@@ -87,19 +81,16 @@ void emu_defaults(void) {
 /* On exit: returns TRUE on error
  *          else FALSE */
 
-int sdl_com_line_process(int argc, char *argv[]) {
+int com_line_process(int argc, char *argv[]) {
 	int count;
 
-#ifdef __amigaos4__
-	if(argc == 0) amiga_read_tooltypes((struct WBStartup *)argv);
-#endif
 
 	if (argc > 1) {
 		for (count = 1; count < argc; count++) {
 			if (!strcmp (argv[count], "-f")) {
-				sdl_com_line.fullscreen = TRUE;
+				com_line.fullscreen = TRUE;
 			} else if (!strcmp (argv[count], "-w")) {
-				sdl_com_line.fullscreen = FALSE;
+				com_line.fullscreen = FALSE;
 			} else if (!strcmp (argv[count], "-n")) {
 				useNTSC = true;
 			} else if (!strcmp (argv[count], "-c")) {
@@ -119,22 +110,22 @@ int sdl_com_line_process(int argc, char *argv[]) {
 					return TRUE;
 				}
 			} else if (sscanf (argv[count], "-%ix%i", 
-				&sdl_com_line.xres, &sdl_com_line.yres) == 2) {
-				if (!(((sdl_com_line.yres == DISPLAY_N_HEIGHT) && (sdl_com_line.xres == DISPLAY_N_WIDTH)) ||
-				      ((sdl_com_line.yres == DISPLAY_N_HEIGHT * 2) && (sdl_com_line.xres == DISPLAY_N_WIDTH * 2)) ||
-					  ((sdl_com_line.yres == DISPLAY_N_HEIGHT * 3) && (sdl_com_line.xres == DISPLAY_N_WIDTH * 3)))) {
+				&com_line.xres, &com_line.yres) == 2) {
+				if (!(((com_line.yres == DISPLAY_N_HEIGHT) && (com_line.xres == DISPLAY_N_WIDTH)) ||
+				      ((com_line.yres == DISPLAY_N_HEIGHT * 2) && (com_line.xres == DISPLAY_N_WIDTH * 2)) ||
+					  ((com_line.yres == DISPLAY_N_HEIGHT * 3) && (com_line.xres == DISPLAY_N_WIDTH * 3)))) {
 					fprintf (stdout, "Invalid resolution: %ix%i, %ix%i and %ix%i supported.\n",
 					         DISPLAY_N_WIDTH, DISPLAY_N_HEIGHT,
 					         DISPLAY_N_WIDTH * 2, DISPLAY_N_HEIGHT * 2,
 					         DISPLAY_N_WIDTH * 3, DISPLAY_N_HEIGHT * 3);
 					return TRUE;
 				}
-			} else if (sdl_filetype_casecmp(argv[count], ".o") == 0 ||
-				sdl_filetype_casecmp(argv[count], ".80") == 0 ||
-				sdl_filetype_casecmp(argv[count], ".p") == 0 ||
-				sdl_filetype_casecmp(argv[count], ".81") == 0 ||
-				sdl_filetype_casecmp(argv[count], ".p81") == 0) {
-				strcpy(sdl_com_line.filename, argv[count]);
+			} else if (filetype_casecmp(argv[count], ".o") == 0 ||
+				filetype_casecmp(argv[count], ".80") == 0 ||
+				filetype_casecmp(argv[count], ".p") == 0 ||
+				filetype_casecmp(argv[count], ".81") == 0 ||
+				filetype_casecmp(argv[count], ".p81") == 0) {
+				strcpy(com_line.filename, argv[count]);
 			} else {
 				/*   1234567890123456789012345678901234567890 <- Formatting for small terminal. */
 				fprintf (stdout,
@@ -158,18 +149,18 @@ int sdl_com_line_process(int argc, char *argv[]) {
 	}
 
 	/* Process sz81's command line options */
-	if (sdl_com_line.fullscreen != UNDEFINED && sdl_com_line.fullscreen)
-		video.fullscreen = SDL_FULLSCREEN;
-	if (sdl_com_line.xres != UNDEFINED) {
+	if (com_line.fullscreen != UNDEFINED && com_line.fullscreen)
+		video.fullscreen = VIDEO_FULLSCREEN;
+	if (com_line.xres != UNDEFINED) {
 		/* Calculate the scale for the requested resolution */
-		if (sdl_com_line.xres / 240 > sdl_com_line.yres / 240) {
-			sdl_com_line.scale = sdl_com_line.yres / 240;
+		if (com_line.xres / 240 > com_line.yres / 240) {
+			com_line.scale = com_line.yres / 240;
 		} else {
-			sdl_com_line.scale = sdl_com_line.xres / 240;
+			com_line.scale = com_line.xres / 240;
 		}
-		video.scale = sdl_com_line.scale;
-		video.xres = sdl_com_line.xres;
-		video.yres = sdl_com_line.yres;
+		video.scale = com_line.scale;
+		video.xres = com_line.xres;
+		video.yres = com_line.yres;
 	}
 
 	if (fullDisplay)
@@ -186,25 +177,13 @@ int sdl_com_line_process(int argc, char *argv[]) {
 		video.xres = DISPLAY_P_WIDTH * video.scale;
 		video.yres = DISPLAY_P_HEIGHT * video.scale;
 	}
-	if (*sdl_com_line.filename) {
-		/* sdl_load_file will detect this preset method when
+	if (*com_line.filename) {
+		/* load_file will detect this preset method when
 		 * autoloading is triggered at the top of z80.c */
 		load_file_dialog.method = LOAD_FILE_METHOD_AUTOLOAD;
-		sdl_emulator.autoload = TRUE;
+		emulator.autoload = TRUE;
 	}
 
-	#ifdef SDL_DEBUG_COM_LINE
-		printf("%s:\n", __func__);
-		printf("  argc=%i\n", argc);
-		for (count = 0; count < argc; count++) {
-			printf("  %i: %s\n", count, argv[count]);
-		}
-		printf("  sdl_com_line.fullscreen=%i\n", sdl_com_line.fullscreen);
-		printf("  sdl_com_line.scale=%i\n", sdl_com_line.scale);
-		printf("  sdl_com_line.xres=%i\n", sdl_com_line.xres);
-		printf("  sdl_com_line.yres=%i\n", sdl_com_line.yres);
-		printf("  sdl_com_line.filename=%s\n", sdl_com_line.filename);
-	#endif
 
 	return FALSE;
 }
@@ -216,17 +195,15 @@ int sdl_com_line_process(int argc, char *argv[]) {
  * machine settings, resetting the emulated machine where needed */
 
 void emu_settings_monitor(void) {
-	static int sdl_emulator_m1not = FALSE;
-	static int sdl_emulator_wrx = HIRESWRX;
-	static int sdl_emulator_chrgen = CHRGENSINCLAIR;
-	#ifdef OSS_SOUND_SUPPORT
-		static int sdl_sound_device = 0;
-		static int sdl_sound_stereo = 0;
-	#endif
+	static int last_m1not = FALSE;
+	static int last_wrx = HIRESWRX;
+	static int last_chrgen = CHRGENSINCLAIR;
+		static int audio_device_was = 0;
+		static int audio_stereo_was = 0;
 
 	/* Monitor machine model changes i.e. ZX80/ZX81 switching */
-	if (sdl_emulator_model != *sdl_emulator.model) {
-		sdl_emulator_model = *sdl_emulator.model;
+	if (emulator_model != *emulator.model) {
+		emulator_model = *emulator.model;
 		/* The front end: keyboard picture, file list, ... */
 		front_model_changed();
 		/* Reset the emulator */
@@ -234,42 +211,41 @@ void emu_settings_monitor(void) {
 	}
 
 	/* Monitor RAM size changes */
-	if (sdl_emulator_ramsize != sdl_emulator.ramsize) {
-		sdl_emulator_ramsize = sdl_emulator.ramsize;
+	if (emulator_ramsize != emulator.ramsize) {
+		emulator_ramsize = emulator.ramsize;
 		/* Reset the emulator */
 		emulator_reset();
 	}
 	/* Monitor M1NOT changes */
-	if (sdl_emulator_m1not != sdl_emulator.m1not) {
-		sdl_emulator_m1not = sdl_emulator.m1not;
+	if (last_m1not != emulator.m1not) {
+		last_m1not = emulator.m1not;
 		/* Reset the emulator */
 		emulator_reset();
 	}
 
 	/* Monitor WRX changes */
-	if (sdl_emulator_wrx != sdl_emulator.wrx) {
-		sdl_emulator_wrx = sdl_emulator.wrx;
-		useWRX = (sdl_emulator_wrx != 0);
+	if (last_wrx != emulator.wrx) {
+		last_wrx = emulator.wrx;
+		useWRX = (last_wrx != 0);
 	}
 
 	/* Monitor character generator changes */
-	if (sdl_emulator_chrgen != sdl_emulator.chrgen) {
-		sdl_emulator_chrgen = sdl_emulator.chrgen;
-		useQSUDG = (sdl_emulator_chrgen == CHRGENQS);
-		chr128 = (sdl_emulator_chrgen == CHRGENCHR16);
+	if (last_chrgen != emulator.chrgen) {
+		last_chrgen = emulator.chrgen;
+		useQSUDG = (last_chrgen == CHRGENQS);
+		chr128 = (last_chrgen == CHRGENCHR16);
 	}
 
-	#ifdef OSS_SOUND_SUPPORT
 		/* Monitor sound device and stereo changes */
-		if (sdl_sound_device != sdl_sound.device || sdl_sound_stereo != sdl_sound.stereo) {
+		if (audio_device_was != audio.device || audio_stereo_was != audio.stereo) {
 			/* Update stereo regardless */
-			sdl_sound_stereo = sdl_sound.stereo;
+			audio_stereo_was = audio.stereo;
 			/* Only restart the mainloop if either the sound device 
 			 * has changed or stereo has changed for an AY device */
-			if (sdl_sound_device != sdl_sound.device ||
-				(sdl_sound_device == DEVICE_QUICKSILVA || sdl_sound_device == DEVICE_ZONX)) {
-				sdl_sound_device = sdl_sound.device;
-				switch (sdl_sound.device) {
+			if (audio_device_was != audio.device ||
+				(audio_device_was == DEVICE_QUICKSILVA || audio_device_was == DEVICE_ZONX)) {
+				audio_device_was = audio.device;
+				switch (audio.device) {
 					case DEVICE_NONE:
 						sound = 0; sound_ay = 0; sound_vsync = 0;
 						sound_ay_type = DEVICE_NONE;
@@ -278,7 +254,7 @@ void emu_settings_monitor(void) {
 					case DEVICE_QUICKSILVA:
 						sound = 1; sound_ay = 1; sound_vsync = 0;
 						sound_ay_type = DEVICE_QUICKSILVA;
-						if (sdl_sound.stereo) {
+						if (audio.stereo) {
 							sound_stereo = sound_stereo_acb = 1;
 						} else {
 							sound_stereo = sound_stereo_acb = 0;
@@ -287,7 +263,7 @@ void emu_settings_monitor(void) {
 					case DEVICE_ZONX:
 						sound = 1; sound_ay = 1; sound_vsync = 0;
 						sound_ay_type = DEVICE_ZONX;
-						if (sdl_sound.stereo) {
+						if (audio.stereo) {
 							sound_stereo = sound_stereo_acb = 1;
 						} else {
 							sound_stereo = sound_stereo_acb = 0;
@@ -303,18 +279,17 @@ void emu_settings_monitor(void) {
 				emulator_reset();
 			}
 		}
-	#endif
 }
 
 /***************************************************************************
  * Emulator Timer                                                          *
  ***************************************************************************/
 
-Uint32 emulator_timer(Uint32 interval, void *param) {
+uint32_t emulator_timer(uint32_t interval, void *param) {
 	static int intervals = 0;
 
 	intervals++;
-	if (intervals >= sdl_emulator.speed / 10) {
+	if (intervals >= emulator.speed / 10) {
 		signal_int_flag = TRUE;
 		intervals = 0;
 	}
@@ -336,11 +311,11 @@ void toggle_emulator_paused(int force) {
 		get_active_component() == COMP_CTB ||
 		get_active_component() == COMP_EMU) ||
 		force) {
-		if (!sdl_emulator.paused) {
-			sdl_emulator.paused = TRUE;
-			emulator_hold(&sdl_emulator.paused);
+		if (!emulator.paused) {
+			emulator.paused = TRUE;
+			emulator_hold(&emulator.paused);
 		} else {
-			sdl_emulator.paused = FALSE;
+			emulator.paused = FALSE;
 		}
 	}
 }
@@ -356,7 +331,7 @@ void emulator_reset(void) {
 	strcpy(load_file_dialog.loaded, "");
 
 	/* If the user paused the emulator then unpause it */
-	if (sdl_emulator.paused) toggle_emulator_paused(TRUE);
+	if (emulator.paused) toggle_emulator_paused(TRUE);
 
 	/* Restart mainloop on return */
 	interrupted = INTERRUPT_EMULATOR_RESET;
@@ -394,7 +369,7 @@ int emulator_hold(int *condition) {
 /***************************************************************************
  * Timer Poll                                                              *
  ***************************************************************************/
-/* Without an alarm of SDL's: the front end calls this while it waits, and
+/* Without a timer interrupt: the front end calls this while it waits, and
  * emulator_timer() gets the 10ms intervals that have passed */
 
 void emu_timer_poll(unsigned long ms) {
@@ -434,9 +409,7 @@ void emulator_exit(void) {
 /* The emulator's part of the exit */
 
 void emu_cleanup(void) {
-	#ifdef OSS_SOUND_SUPPORT
-		sdl_sound_end();
-	#endif
+		audio_end();
 
 	if (rcfile.rewrite) rcfile_write();
 }

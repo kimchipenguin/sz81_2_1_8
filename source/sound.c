@@ -43,7 +43,6 @@
  * between <=2% CPU use and *30*% CPU use pretty much at random...)
  */
 
-#ifdef OSS_SOUND_SUPPORT
 
 #include <stdio.h>
 #include <string.h>
@@ -54,7 +53,7 @@
 #include "sound.h"
 #include "z80.h"
 
-#include "sdl.h"
+#include "sz81.h"
 
 
 /* configuration */
@@ -81,11 +80,11 @@ int sound_stereo_acb=0;		/* 1 for ACB stereo, else 0 */
 /* assume all three tone channels together match the beeper volume.
  * Must be <=127 for all channels; 4 x 31 = 124.
  */
-#define AMPL_BEEPER (sdl_sound.volume / 4)
-#define AMPL_AY_TONE (sdl_sound.volume / 4)
+#define AMPL_BEEPER (audio.volume / 4)
+#define AMPL_AY_TONE (audio.volume / 4)
 
 /* full range of beeper volume */
-#define VOL_BEEPER (sdl_sound.volume / 2)
+#define VOL_BEEPER (audio.volume / 2)
 
 /* max. number of sub-frame AY port writes allowed;
  * given the number of port writes theoretically possible in a
@@ -154,7 +153,7 @@ if(sixteenbit)
   len<<=1;
   }
 
-sdl_sound_frame(data, len);
+audio_frame(data, len);
 }
 
 
@@ -220,7 +219,7 @@ int sound_framesiz_init(void)
 if(sound_buf)
   free(sound_buf);
 
-sound_framesiz=sound_freq/(1000/sdl_emulator.speed);
+sound_framesiz=sound_freq/(1000/emulator.speed);
 
 if((sound_buf=malloc(sound_framesiz*(sound_stereo+1)))==NULL)
   return 1;
@@ -233,7 +232,7 @@ return 0;
 
 void sound_init(void)
 {
-if (sdl_sound_init(sound_freq, &sound_stereo, &sixteenbit)) return;
+if (audio_init(sound_freq, &sound_stereo, &sixteenbit)) return;
 
 /* important to override this if not using stereo */
 if(!sound_stereo)
@@ -266,7 +265,7 @@ if(sound_enabled)
   {
   if(sound_buf)
     free(sound_buf);
-  sdl_sound_end();
+  audio_end();
   sound_enabled=0;
   }
 }
@@ -681,5 +680,4 @@ ay_change_count=0;
 sixteenbit=0;
 }
 
-#endif	/* OSS_SOUND_SUPPORT */
 

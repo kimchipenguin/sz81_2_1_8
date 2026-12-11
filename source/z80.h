@@ -96,7 +96,6 @@ extern void setDisplayBoundaries(void);
  * Also presume memory-mapped ones don't intercept, just connect
  * (if they don't read, that would be fine).
  */
-#ifdef OSS_SOUND_SUPPORT
 #define AY_STORE_CHECK(x,y) \
           if(sound_ay) {\
              if(sound_ay_type==AY_TYPE_QUICKSILVA) {\
@@ -108,9 +107,6 @@ extern void setDisplayBoundaries(void);
                 }\
              }\
           }
-#else
-#define AY_STORE_CHECK(x,y)  /* nothing */
-#endif
 
 #define QSUDG_STORE_CHECK(x,y) \
          if(useQSUDG) {\

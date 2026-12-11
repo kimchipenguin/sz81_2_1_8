@@ -78,8 +78,9 @@ Determines how fast the emulated TV will find vertical lock. The smaller the num
 + "Real time" load and save effects. Select VSYNC sound to hear load and save sounds
 
 # Build and Run
-Everything needed to compile sz81 is in the `source` folder; run `make` there.
-The binaries are written to the project root, next to `data`.
+Everything needed to compile sz81 is in the `source` folder. Only the Atari
+build is kept; the builds for other systems were removed. The binaries are
+written to the project root, next to `data`.
 
 ## To build for the Atari
 With the m68k-atari-mint cross toolchain, GEMlib and CF-Lib, in `source`:
@@ -91,41 +92,5 @@ make -f Makefile.atari CPU=-mcpu=5475      # FireBee: sz81_v4e.app
 make -f Makefile.atari dist                # all three + release zip in dist/
 ```
 
-## To run on Pi
-sz81 uses SDL1.2. The latest Raspberry Pi OS (bookworm) defaults to Wayland for Pi4 and Pi5. When SDL1.2 is used with wayland the resize flag is not respected. This means that the sz81 window can be resized by the user, even though the underlying code does not support this. The following can prevent the resize:
-
-1. Install sdl12-compat  
-`sudo apt install libsdl1.2-compat`
-
-2. Use sdl12-compat  
-Modify the symlink `libSDL.so` at:
-`/lib/aarch64-linux-gnu` to point to the `.so` at `/lib/aarch64-linux-gnu/sdl12-compat`
-
-3. Configure SDL to use wayland and run sz81  
-`export SDL_VIDEODRIVER=wayland;./sz81`
-
-## To build on Risc OS
-
-### Pre-requisites
-
-1. The script `source/mkrisc.sh` (run it in `source`) creates a directory tree under `riscroot` that can be copied to Risc OS to compile
-
-2. In RiscOS install `GCC4` and `Make` from `!Packman`
-`GCC4` requires more than the default memory to compile. Use TaskManager to increase the next slot to 32MB. After doing this, launch a new TaskWindow (Control F12). `GCC4` will have enough memory to run in that TaskWindow
-
-3. The SDL 1.2 libraries and includes must be downloaded from `!Packman` and placed where they can be found from the sz81 Makefile; i.e. the `SDL` directory should have the same parent as the `c`directory. To copy the directory, the directory name must be changed from `!SDL` to `SDL`
-
-### Notes
-
-1. The compiler heap size needs to be increased to build the z80 emulator  
-`*SetEval cc1$HeapMax 128`
-2. Enter `gcc` in the command window to enable detection of `Make`
-3. The executable needs to be converted to aif format
-`*elf2aif sz81`
-4. The app types for the ! files should be changed back to `Obey` (the type is lost when saving to github)
-5. To create the packaged executable, create a new directory and copy `sz81`, `!Boot`, `!Run`, `!Sprites`, `data` and `games-etc` to that directory. Then rename the directory to `!sz81`
-6. dot extensions result in files with slash. ie. saving `prog.p` results in a file named `prog/p`
-
-## Pre-build RiscOS executable
-
-An executable, zipped using RiscOS `!SparkFS` and named `sz81e.zip`, can be found in the `RiscOS` directory
+The test net for the Mac (`test/host_test.sh`, see `test/readme.txt`) needs
+only the C compiler and zlib.

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "common.h"
-#include "sdl.h"
+#include "sz81.h"
 #include "loadp.h"
 
 #define LOADP_INITIAL_TCOUNT        0xeeeeeeee
@@ -66,7 +66,7 @@ bool loadPInitialise(char* fullpath, int filename, bool zx80)
 
     if (fp)
     {
-        if ((!zx80) && (sdl_filetype_casecmp(fullpath, ".p81") == 0))
+        if ((!zx80) && (filetype_casecmp(fullpath, ".p81") == 0))
         {
             // Skip the name in the file, as it may differ from
             // the name supplied, and we always want to match.

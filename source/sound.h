@@ -19,7 +19,6 @@
  * sound.h
  */
 
-#ifdef OSS_SOUND_SUPPORT
 
 extern int sound_enabled;
 extern int sound_freq;
@@ -36,4 +35,3 @@ extern void sound_ay_write(int reg,int val);
 extern void sound_ay_reset(void);
 extern void sound_beeper(int on);
 
-#endif

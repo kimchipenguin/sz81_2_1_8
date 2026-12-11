@@ -15,7 +15,7 @@ void emu_remaps_init(int have_joystick, const char *joystick_name);
 void emu_matrix_update(void);
 
 /* The front end provides these, and get_active_component(),
- * notification_show(), check_events(), update_scrn(), sdl_sound_*() */
+ * notification_show(), check_events(), update_scrn(), audio_*() */
 void front_model_changed(void);	/* ZX80/ZX81 switched, before the reset */
 void front_before_exit(void);
 

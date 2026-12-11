@@ -29,18 +29,12 @@
 
 // Sizes for normal display
 #define DISPLAY_N_WIDTH       320
-#ifdef PLATFORM_ATARI
 // ST low resolution has only 200 lines, so fullscreen trims the top and
-// bottom borders; a GEM window shows all 240 (set in sdl_init)
+// bottom borders; a GEM window shows all 240 (set in native.c)
 extern int atari_display_lines;
 #define DISPLAY_N_HEIGHT      atari_display_lines
 #define DISPLAY_N_START_X     46
 #define DISPLAY_N_START_Y     (24 + (240 - atari_display_lines) / 2)
-#else
-#define DISPLAY_N_HEIGHT      240
-#define DISPLAY_N_START_X     46
-#define DISPLAY_N_START_Y     24
-#endif
 #define DISPLAY_N_PIXEL_OFF   4
 
 // Size for 576 line display (as for PAL TV)
@@ -81,7 +75,6 @@ typedef struct
 
 extern Display_T disp;
 
-#ifdef LOAD_AND_SAVE
 
 /* ROM Patching */
 #define LOAD_START_4K       0x207       // POP DE           D1
@@ -109,7 +102,6 @@ typedef struct
 } RomPatches_T;
 
 extern RomPatches_T rom_patches;
-#endif
 
 /* AY board types */
 #define AY_TYPE_NONE        0
@@ -139,7 +131,7 @@ extern int zx80;
 extern int rom4k;
 extern int ignore_esc;
 
-/* Variables set from SDL menus */
+/* Variables set from the settings */
 extern bool m1not;
 extern bool useWRX;
 extern bool useQSUDG;

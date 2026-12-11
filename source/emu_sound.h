@@ -3,7 +3,7 @@
 #ifndef EMU_SOUND_H
 #define EMU_SOUND_H
 
-/* Takes up to n bytes of what sdl_sound_frame() was given (unsigned 8 bit,
+/* Takes up to n bytes of what audio_frame() was given (unsigned 8 bit,
  * as sz81 makes it). On exit: returns the number taken */
 int emu_sound_read(unsigned char *dst, int n);
 
@@ -23,10 +23,10 @@ void emu_sound_closed(void);
 /* The device's side: keep a callback out while the buffer changes */
 void front_sound_lock(int on);
 
-/* The device the emulator uses: sdl_sound.c or atari_sound.c. On exit:
- * sdl_sound_init() returns FALSE on success else TRUE */
-int sdl_sound_init(int freq, int *stereo, int *sixteenbit);
-void sdl_sound_end(void);
+/* The device the emulator uses: atari_sound.c (test/host.c on the Mac). On exit:
+ * audio_init() returns FALSE on success else TRUE */
+int audio_init(int freq, int *stereo, int *sixteenbit);
+void audio_end(void);
 
 /* atari_sound.c: fill what the DMA has played; silence, before something
  * that stops the polls */

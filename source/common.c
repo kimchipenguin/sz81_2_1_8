@@ -24,15 +24,13 @@
 
 #include <string.h>
 
-#include "sdl.h"
+#include "sz81.h"
 
 #include "common.h"
 #include "sound.h"
 #include "z80.h"
 #include "allmain.h"
-#ifdef PLATFORM_ATARI
 #include "atari.h"
-#endif
 
 unsigned char mem[65536],*helpscrn;
 unsigned char keyports[9]={0xff,0xff,0xff,0xff, 0xff,0xff,0xff,0xff, 0xff};
@@ -43,13 +41,11 @@ int memattr[64];
 
 int help=0;
 int sound=0;
-#ifdef PLATFORM_ATARI
 int atari_display_lines=200;
-#endif
 int sound_vsync=0,sound_ay=0,sound_ay_type=AY_TYPE_NONE;
 int invert_screen=0;
 
-/* Variables set from SDL menus */
+/* Variables set from the settings */
 bool m1not = false;
 bool useWRX = true;
 bool UDGEnabled = false;
@@ -123,59 +119,36 @@ void loadrom(void)
  * is simply copying the data into the ROM area afresh */
 if(rom4k && zx80)
   {
-  memcpy(mem,sdl_zx80rom.data,4096);
+  memcpy(mem,zx80rom.data,4096);
   }
 else
   {
-  memcpy(mem,sdl_zx81rom.data,8192);
+  memcpy(mem,zx81rom.data,8192);
   }
 }
 
 RomPatches_T rom_patches;
 
-#ifdef LOAD_AND_SAVE
 RomPatches_T rom_patches;
-#endif
 
 void rom8kPatches(void)
 {
-#ifdef LOAD_AND_SAVE
   rom_patches.save.start = SAVE_START_8K;
   rom_patches.save.use_rom = romSave;
   rom_patches.load.start = LOAD_START_8K;
   rom_patches.load.use_rom = romLoad;
   rom_patches.retAddr = LOAD_SAVE_RET_8K;
   rom_patches.rstrtAddr = LOAD_SAVE_RSTRT_8K;
-#else
-  /* patch save routine */
-  mem[0x2fc]=0xed; mem[0x2fd]=0xfd;
-  mem[0x2fe]=0xc3; mem[0x2ff]=0x07; mem[0x300]=0x02;
-
-  /* patch load routine */
-  mem[0x347]=0xeb;
-  mem[0x348]=0xed; mem[0x349]=0xfc;
-  mem[0x34a]=0xc3; mem[0x34b]=0x07; mem[0x34c]=0x02;
-#endif
 }
 
 void rom4kPatches(void)
 {
-#ifdef LOAD_AND_SAVE
   rom_patches.save.start = SAVE_START_4K;
   rom_patches.save.use_rom = romSave;
   rom_patches.load.start = LOAD_START_4K;
   rom_patches.load.use_rom = romLoad;
   rom_patches.retAddr = LOAD_SAVE_RET_4K;
   rom_patches.rstrtAddr = LOAD_SAVE_RSTRT_4K;
-#else
-  /* patch save routine */
-  mem[0x1b6]=0xed; mem[0x1b7]=0xfd;
-  mem[0x1b8]=0xc3; mem[0x1b9]=0x83; mem[0x1ba]=0x02;
-
-  /* patch load routine */
-  mem[0x206]=0xed; mem[0x207]=0xfc;
-  mem[0x208]=0xc3; mem[0x209]=0x83; mem[0x20a]=0x02;
-#endif
 }
 
 Display_T disp;
@@ -232,7 +205,7 @@ void init_mem_structures(int ramsize)
     if(count>=((rom4k && zx80)?4:8)) count=0;
   }
 
-  useWRX = (sdl_emulator.wrx != HIRESDISABLED);
+  useWRX = (emulator.wrx != HIRESDISABLED);
   useWRX = useWRX || (ramsize < 3);
 
   if ((ramsize == 56) || (ramsize == 40) || (ramsize == 24))
@@ -350,11 +323,11 @@ void initmem()
     memset(mem+0x2000,0,0xe000);
   }
 
-  init_mem_structures(sdl_emulator.ramsize);
+  init_mem_structures(emulator.ramsize);
 
-  useQSUDG = (sdl_emulator.chrgen == CHRGENQS);
-  chr128 = (sdl_emulator.chrgen == CHRGENCHR16);
-  m1not = (sdl_emulator.m1not != 0);
+  useQSUDG = (emulator.chrgen == CHRGENQS);
+  chr128 = (emulator.chrgen == CHRGENCHR16);
+  m1not = (emulator.m1not != 0);
   UDGEnabled = false;
 }
 
@@ -605,7 +578,7 @@ if(interrupted==1)
 
 /* only do screen update every 1/Nth */
 count++;
-if(count>sdl_emulator.frameskip)
+if(count>emulator.frameskip)
   {
   count=0;
   update_scrn();
@@ -616,7 +589,6 @@ check_events();	/* on X checks events, on VGA scans kybd */
 
 void frame_pause(void)
 {
-#ifdef OSS_SOUND_SUPPORT
 if(sound_enabled)
   {
   /* we block on the sound instead. It's a bit unpleasant,
@@ -625,14 +597,9 @@ if(sound_enabled)
   sound_frame();
 
   }
-#endif
 
 while(!signal_int_flag)
-#ifdef PLATFORM_ATARI
   atari_idle(10);
-#else
-  SDL_Delay(10);
-#endif
 
 signal_int_flag=0;
 

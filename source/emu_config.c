@@ -2,7 +2,7 @@
  * folders, the ROMs and the ZX printer output. No SDL calls, no UI.
  * Moved here from sdl_resources.c and sdl_input.c. */
 
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "emu.h"
 
 #define MAX_KEYSYMS (138 + 6)
@@ -43,54 +43,48 @@ char *keysyms[] = {
 	"SDLK_EURO", "SDLK_UNDO", "SDLK_LAST", "CURSOR_REMAP", "CURSOR_N", 
 	"CURSOR_S", "CURSOR_W", "CURSOR_E", "CURSOR_HIT"};
 int keycodes[] = {
-	SDLK_UNKNOWN, SDLK_FIRST, SDLK_BACKSPACE, SDLK_TAB, SDLK_CLEAR, 
-	SDLK_RETURN, SDLK_PAUSE, SDLK_ESCAPE, SDLK_SPACE, SDLK_EXCLAIM, 
-	SDLK_QUOTEDBL, SDLK_HASH, SDLK_DOLLAR, SDLK_AMPERSAND, SDLK_QUOTE,
-	SDLK_LEFTPAREN, SDLK_RIGHTPAREN, SDLK_ASTERISK, SDLK_PLUS, SDLK_COMMA,
-	SDLK_MINUS, SDLK_PERIOD, SDLK_SLASH, SDLK_0, SDLK_1, 
-	SDLK_2, SDLK_3, SDLK_4, SDLK_5, SDLK_6, 
-	SDLK_7, SDLK_8, SDLK_9, SDLK_COLON, SDLK_SEMICOLON, 
-	SDLK_LESS, SDLK_EQUALS, SDLK_GREATER, SDLK_QUESTION, SDLK_AT, 
-	SDLK_LEFTBRACKET, SDLK_BACKSLASH, SDLK_RIGHTBRACKET, SDLK_CARET, SDLK_UNDERSCORE, 
-	SDLK_BACKQUOTE, SDLK_a, SDLK_b, SDLK_c, SDLK_d, 
-	SDLK_e, SDLK_f, SDLK_g, SDLK_h, SDLK_i, 
-	SDLK_j, SDLK_k, SDLK_l, SDLK_m, SDLK_n, 
-	SDLK_o, SDLK_p, SDLK_q, SDLK_r, SDLK_s, 
-	SDLK_t, SDLK_u, SDLK_v, SDLK_w, SDLK_x, 
-	SDLK_y, SDLK_z, SDLK_DELETE, SDLK_KP0, SDLK_KP1, 
-	SDLK_KP2, SDLK_KP3, SDLK_KP4, SDLK_KP5, SDLK_KP6, 
-	SDLK_KP7, SDLK_KP8, SDLK_KP9, SDLK_KP_PERIOD, SDLK_KP_DIVIDE, 
-	SDLK_KP_MULTIPLY, SDLK_KP_MINUS, SDLK_KP_PLUS, SDLK_KP_ENTER, SDLK_KP_EQUALS, 
-	SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_LEFT, SDLK_INSERT, 
-	SDLK_HOME, SDLK_END, SDLK_PAGEUP, SDLK_PAGEDOWN, SDLK_F1, 
-	SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F5, SDLK_F6, 
-	SDLK_F7, SDLK_F8, SDLK_F9, SDLK_F10, SDLK_F11, 
-	SDLK_F12, SDLK_F13, SDLK_F14, SDLK_F15, SDLK_NUMLOCK, 
-	SDLK_CAPSLOCK, SDLK_SCROLLOCK, SDLK_RSHIFT, SDLK_LSHIFT, SDLK_RCTRL, 
-	SDLK_LCTRL, SDLK_RALT, SDLK_LALT, SDLK_RMETA, SDLK_LMETA, 
-	SDLK_LSUPER, SDLK_RSUPER, SDLK_MODE, SDLK_COMPOSE, SDLK_HELP, 
-	SDLK_PRINT, SDLK_SYSREQ, SDLK_BREAK, SDLK_MENU, SDLK_POWER, 
-	SDLK_EURO, SDLK_UNDO, SDLK_LAST, CURSOR_REMAP, CURSOR_N, 
+	KEY_UNKNOWN, KEY_FIRST, KEY_BACKSPACE, KEY_TAB, KEY_CLEAR, 
+	KEY_RETURN, KEY_PAUSE, KEY_ESCAPE, KEY_SPACE, KEY_EXCLAIM, 
+	KEY_QUOTEDBL, KEY_HASH, KEY_DOLLAR, KEY_AMPERSAND, KEY_QUOTE,
+	KEY_LEFTPAREN, KEY_RIGHTPAREN, KEY_ASTERISK, KEY_PLUS, KEY_COMMA,
+	KEY_MINUS, KEY_PERIOD, KEY_SLASH, KEY_0, KEY_1, 
+	KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, 
+	KEY_7, KEY_8, KEY_9, KEY_COLON, KEY_SEMICOLON, 
+	KEY_LESS, KEY_EQUALS, KEY_GREATER, KEY_QUESTION, KEY_AT, 
+	KEY_LEFTBRACKET, KEY_BACKSLASH, KEY_RIGHTBRACKET, KEY_CARET, KEY_UNDERSCORE, 
+	KEY_BACKQUOTE, KEY_a, KEY_b, KEY_c, KEY_d, 
+	KEY_e, KEY_f, KEY_g, KEY_h, KEY_i, 
+	KEY_j, KEY_k, KEY_l, KEY_m, KEY_n, 
+	KEY_o, KEY_p, KEY_q, KEY_r, KEY_s, 
+	KEY_t, KEY_u, KEY_v, KEY_w, KEY_x, 
+	KEY_y, KEY_z, KEY_DELETE, KEY_KP0, KEY_KP1, 
+	KEY_KP2, KEY_KP3, KEY_KP4, KEY_KP5, KEY_KP6, 
+	KEY_KP7, KEY_KP8, KEY_KP9, KEY_KP_PERIOD, KEY_KP_DIVIDE, 
+	KEY_KP_MULTIPLY, KEY_KP_MINUS, KEY_KP_PLUS, KEY_KP_ENTER, KEY_KP_EQUALS, 
+	KEY_UP, KEY_DOWN, KEY_RIGHT, KEY_LEFT, KEY_INSERT, 
+	KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN, KEY_F1, 
+	KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, 
+	KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, 
+	KEY_F12, KEY_F13, KEY_F14, KEY_F15, KEY_NUMLOCK, 
+	KEY_CAPSLOCK, KEY_SCROLLOCK, KEY_RSHIFT, KEY_LSHIFT, KEY_RCTRL, 
+	KEY_LCTRL, KEY_RALT, KEY_LALT, KEY_RMETA, KEY_LMETA, 
+	KEY_LSUPER, KEY_RSUPER, KEY_MODE, KEY_COMPOSE, KEY_HELP, 
+	KEY_PRINT, KEY_SYSREQ, KEY_BREAK, KEY_MENU, KEY_POWER, 
+	KEY_EURO, KEY_UNDO, KEY_LAST, CURSOR_REMAP, CURSOR_N, 
 	CURSOR_S, CURSOR_W, CURSOR_E, CURSOR_HIT};
 
 /***************************************************************************
  * ZX Printer Initialise                                                   *
  ***************************************************************************/
 
-void sdl_zxprinter_init(void) {
+void zxprinter_init(void) {
 	/*struct tm *timestruct;	Redundant
 	char unique[96];
 	time_t rightnow;*/
 	char unique[32];
 	int	nextnum;
 
-	#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_RISCOS) || defined(PLATFORM_ATARI)
 		strcpy(zxprinter.filename, LOCAL_DATA_DIR);
-	#else
-		strcpy(zxprinter.filename, getenv ("HOME"));
-		strcatdelimiter(zxprinter.filename);
-		strcat(zxprinter.filename, LOCAL_DATA_DIR);
-	#endif
 	strcatdelimiter(zxprinter.filename);
 	strcat(zxprinter.filename, LOCAL_PRTOUT_DIR);
 	strcatdelimiter(zxprinter.filename);
@@ -124,13 +118,7 @@ void local_data_dir_init(void) {
 	
 	/* Create local data directory structure whilst ignoring errors */
 	for (count = 0; count < 5; count++) {
-		#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_RISCOS) || defined(PLATFORM_ATARI)
 			strcpy(foldername, LOCAL_DATA_DIR);
-		#else
-			strcpy(foldername, getenv ("HOME"));
-			strcatdelimiter(foldername);
-			strcat(foldername, LOCAL_DATA_DIR);
-		#endif
 		if (count == 1) {
 			strcatdelimiter(foldername);
 			strcat(foldername, LOCAL_PRTOUT_DIR);
@@ -152,7 +140,7 @@ void local_data_dir_init(void) {
  * Read Resource File                                                      *
  ***************************************************************************/
 
-void sdl_rcfile_read(void) {
+void rcfile_read(void) {
 	char line[256], key[64], value[192];
 	struct ctrlremap read_ctrl_remaps[MAX_CTRL_REMAPS];
 	struct keyrepeat read_key_repeat;
@@ -168,13 +156,7 @@ void sdl_rcfile_read(void) {
 	char read_version[16];
 	FILE *fp;
 
-	#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_RISCOS) || defined(PLATFORM_ATARI)
 		strcpy(rcfile.filename, LOCAL_DATA_DIR);
-	#else
-		strcpy(rcfile.filename, getenv ("HOME"));
-		strcatdelimiter(rcfile.filename);
-		strcat(rcfile.filename, LOCAL_DATA_DIR);
-	#endif
 	strcatdelimiter(rcfile.filename);
 	strcat(rcfile.filename, RESOURCE_FILE);
 
@@ -322,7 +304,6 @@ void sdl_rcfile_read(void) {
 					read_emulator_invert = FALSE;
 				}
 			}
-			#ifdef OSS_SOUND_SUPPORT
 				strcpy(key, "sound.volume=");
 				if (!strncmp(line, key, strlen(key))) {
 					sscanf(&line[strlen(key)], "%i", &read_sound_volume);
@@ -349,7 +330,6 @@ void sdl_rcfile_read(void) {
 						read_sound_stereo = FALSE;
 					}
 				}
-			#endif
 			strcpy(key, "vkeyb.alpha=");
 			if (!strncmp(line, key, strlen(key))) {
 				sscanf(&line[strlen(key)], "%i", &read_vkeyb_alpha);
@@ -515,52 +495,6 @@ void sdl_rcfile_read(void) {
 	}
 	fclose(fp);
 
-	#ifdef SDL_DEBUG_RCFILE
-		printf("read_version=%s\n", read_version);
-		printf("read_show_input_id=%i\n", read_show_input_id);
-		printf("read_joystick_dead_zone=%i\n", read_joystick_dead_zone);
-		printf("read_key_repeat.delay=%i\n", read_key_repeat.delay);
-		printf("read_key_repeat.interval=%i\n", read_key_repeat.interval);
-		printf("read_emulator_m1not=%i\n", read_emulator_m1not);
-		printf("read_emulator_wrx=%i\n", read_emulator_wrx);
-		printf("read_emulator_chrgen=%i\n", read_emulator_chrgen);
-		printf("read_emulator_speed=%i\n", read_emulator_speed);
-		printf("read_emulator_frameskip=%i\n", read_emulator_frameskip);
-		printf("read_emulator_model=%i\n", read_emulator_model);
-		printf("read_emulator_ramsize=%i\n", read_emulator_ramsize);
-		printf("read_emulator_invert=%i\n", read_emulator_invert);
-		printf("read_sound_volume=%i\n", read_sound_volume);
-		printf("read_sound_device=%i\n", read_sound_device);
-		printf("read_sound_stereo=%i\n", read_sound_stereo);
-		printf("read_vkeyb_alpha=%i\n", read_vkeyb_alpha);
-		printf("read_vkeyb_autohide=%i\n", read_vkeyb_autohide);
-		printf("read_vkeyb_toggle_shift=%i\n", read_vkeyb_toggle_shift);
-		printf("read_colours.emu_fg=%06x\n", read_colours.emu_fg);
-		printf("read_colours.emu_bg=%06x\n", read_colours.emu_bg);
-		printf("read_colours.hs_load_selected=%06x\n", read_colours.hs_load_selected);
-		printf("read_colours.hs_load_pressed=%06x\n", read_colours.hs_load_pressed);
-		printf("read_colours.hs_vkeyb_zx80_selected=%06x\n", read_colours.hs_vkeyb_zx80_selected);
-		printf("read_colours.hs_vkeyb_zx80_pressed=%06x\n", read_colours.hs_vkeyb_zx80_pressed);
-		printf("read_colours.hs_vkeyb_zx80_toggle_pressed=%06x\n", read_colours.hs_vkeyb_zx80_toggle_pressed);
-		printf("read_colours.hs_vkeyb_zx81_selected=%06x\n", read_colours.hs_vkeyb_zx81_selected);
-		printf("read_colours.hs_vkeyb_zx81_pressed=%06x\n", read_colours.hs_vkeyb_zx81_pressed);
-		printf("read_colours.hs_vkeyb_zx81_toggle_pressed=%06x\n", read_colours.hs_vkeyb_zx81_toggle_pressed);
-		printf("read_colours.hs_ctb_selected=%06x\n", read_colours.hs_ctb_selected);
-		printf("read_colours.hs_ctb_pressed=%06x\n", read_colours.hs_ctb_pressed);
-		printf("read_colours.hs_options_selected=%06x\n", read_colours.hs_options_selected);
-		printf("read_colours.hs_options_pressed=%06x\n", read_colours.hs_options_pressed);
-		for (count = 0; count < MAX_CTRL_REMAPS; count++) {
-			if (read_ctrl_remaps[count].device != UNDEFINED) {
-				printf("read_ctrl_remaps[%i].components=%i\n", count, read_ctrl_remaps[count].components);
-				printf("  read_ctrl_remaps[%i].protected=%i\n", count, read_ctrl_remaps[count].protected);
-				printf("  read_ctrl_remaps[%i].device=%i\n", count, read_ctrl_remaps[count].device);
-				printf("  read_ctrl_remaps[%i].id=%i\n", count, read_ctrl_remaps[count].id);
-				printf("  read_ctrl_remaps[%i].remap_device=%i\n", count, read_ctrl_remaps[count].remap_device);
-				printf("  read_ctrl_remaps[%i].remap_id=%i\n", count, read_ctrl_remaps[count].remap_id);
-				printf("  read_ctrl_remaps[%i].remap_mod_id=%i\n", count, read_ctrl_remaps[count].remap_mod_id);
-			}
-		}
-	#endif
 
 	if (strcmp(read_version, VERSION) != 0) {
 		/* For the moment as features are being added and modified
@@ -586,7 +520,7 @@ void sdl_rcfile_read(void) {
 		/* Key repeat delay */
 		if (read_key_repeat.delay != UNDEFINED) {
 			if (read_key_repeat.delay >= 80 && read_key_repeat.delay <= 520) {
-				sdl_key_repeat.delay = read_key_repeat.delay;
+				key_repeat.delay = read_key_repeat.delay;
 			} else {
 				fprintf(stderr, "%s: key_repeat.delay within rcfile is invalid: "
 					"try 80 to 520\n", __func__);
@@ -595,26 +529,24 @@ void sdl_rcfile_read(void) {
 		/* Key repeat interval */
 		if (read_key_repeat.interval != UNDEFINED) {
 			if (read_key_repeat.interval >= 80 && read_key_repeat.interval <= 520) {
-				sdl_key_repeat.interval = read_key_repeat.interval;
+				key_repeat.interval = read_key_repeat.interval;
 			} else {
 				fprintf(stderr, "%s: key_repeat.interval within rcfile is invalid: "
 					"try 80 to 520\n", __func__);
 			}
 		}
 
-		if (read_emulator_m1not != UNDEFINED) sdl_emulator.m1not = read_emulator_m1not;
-		if (read_emulator_wrx != UNDEFINED) sdl_emulator.wrx = read_emulator_wrx;
-		if (read_emulator_chrgen != UNDEFINED) sdl_emulator.chrgen = read_emulator_chrgen;
+		if (read_emulator_m1not != UNDEFINED) emulator.m1not = read_emulator_m1not;
+		if (read_emulator_wrx != UNDEFINED) emulator.wrx = read_emulator_wrx;
+		if (read_emulator_chrgen != UNDEFINED) emulator.chrgen = read_emulator_chrgen;
 
-		#ifdef ENABLE_EMULATION_SPEED_ADJUST
 			/* Emulation speed (it's vetted) */
-			if (read_emulator_speed != UNDEFINED) sdl_emulator.speed = read_emulator_speed;
-		#endif
+			if (read_emulator_speed != UNDEFINED) emulator.speed = read_emulator_speed;
 		
 		/* Frameskip*/
 		if (read_emulator_frameskip != UNDEFINED) {
 			if (read_emulator_frameskip >= 0 && read_emulator_frameskip <= MAX_FRAMESKIP) {
-				sdl_emulator.frameskip = read_emulator_frameskip;
+				emulator.frameskip = read_emulator_frameskip;
 			} else {
 				fprintf(stderr, "%s: emulator.frameskip within rcfile is invalid: "
 					"try 0 to %i\n", __func__, MAX_FRAMESKIP);
@@ -622,7 +554,7 @@ void sdl_rcfile_read(void) {
 		}
 
 		/* Machine model (it's vetted) */
-		if (read_emulator_model != UNDEFINED) *sdl_emulator.model = read_emulator_model;
+		if (read_emulator_model != UNDEFINED) *emulator.model = read_emulator_model;
 
 		/* RAM size */
 		if (read_emulator_ramsize != UNDEFINED) {
@@ -631,7 +563,7 @@ void sdl_rcfile_read(void) {
 				read_emulator_ramsize == 16 || read_emulator_ramsize == 24 ||
 				read_emulator_ramsize == 32 || read_emulator_ramsize == 40 ||
 				read_emulator_ramsize == 48 || read_emulator_ramsize == 56 ) {
-				sdl_emulator.ramsize = read_emulator_ramsize;
+				emulator.ramsize = read_emulator_ramsize;
 			} else {
 				fprintf(stderr, "%s: emulator.ramsize within rcfile is invalid: "
 					"try 1, 2, 3, 4, 16, 24, 32, 40, 48 or 56\n", __func__);
@@ -639,13 +571,12 @@ void sdl_rcfile_read(void) {
 		}
 
 		/* Invert screen (it's vetted) */
-		if (read_emulator_invert != UNDEFINED) sdl_emulator.invert = read_emulator_invert;
+		if (read_emulator_invert != UNDEFINED) emulator.invert = read_emulator_invert;
 
-		#ifdef OSS_SOUND_SUPPORT
 			/* Sound volume */
 			if (read_sound_volume != UNDEFINED) {
 				if (read_sound_volume >= 0 && read_sound_volume <= 128) {
-					sdl_sound.volume = read_sound_volume;
+					audio.volume = read_sound_volume;
 				} else {
 					fprintf(stderr, "%s: sound.volume within rcfile is invalid: "
 						"try 0 to 128\n", __func__);
@@ -653,19 +584,18 @@ void sdl_rcfile_read(void) {
 			}
 
 			/* Sound device (it's vetted) */
-			if (read_sound_device != UNDEFINED) sdl_sound.device = read_sound_device;
+			if (read_sound_device != UNDEFINED) audio.device = read_sound_device;
 
 			/* Sound stereo (it's vetted) */
-			if (read_sound_stereo != UNDEFINED) sdl_sound.stereo = read_sound_stereo;
-		#endif
+			if (read_sound_stereo != UNDEFINED) audio.stereo = read_sound_stereo;
 
 		/* Vkeyb alpha */
 		if (read_vkeyb_alpha != UNDEFINED) {
-			if (read_vkeyb_alpha >= 0 && read_vkeyb_alpha <= SDL_ALPHA_OPAQUE) {
+			if (read_vkeyb_alpha >= 0 && read_vkeyb_alpha <= ALPHA_OPAQUE) {
 				vkeyb.alpha = read_vkeyb_alpha;
 			} else {
 				fprintf(stderr, "%s: vkeyb.alpha within rcfile is invalid: "
-					"try 0 to %i\n", __func__, SDL_ALPHA_OPAQUE);
+					"try 0 to %i\n", __func__, ALPHA_OPAQUE);
 			}
 		}
 
@@ -743,68 +673,68 @@ void rcfile_write(void) {
 	fprintf(fp, "%s=%s\n", key, value);
 
 	fprintf(fp, "joystick_dead_zone=%i\n", joystick_dead_zone);
-	fprintf(fp, "key_repeat.delay=%i\n", sdl_key_repeat.delay);
-	fprintf(fp, "key_repeat.interval=%i\n", sdl_key_repeat.interval);
+	fprintf(fp, "key_repeat.delay=%i\n", key_repeat.delay);
+	fprintf(fp, "key_repeat.interval=%i\n", key_repeat.interval);
 
-	fprintf(fp, "emulator.m1not=%i\n", sdl_emulator.m1not);
-	fprintf(fp, "emulator.wrx=%i\n", sdl_emulator.wrx);
-	fprintf(fp, "emulator.chrgen=%i\n", sdl_emulator.chrgen);
+	fprintf(fp, "emulator.m1not=%i\n", emulator.m1not);
+	fprintf(fp, "emulator.wrx=%i\n", emulator.wrx);
+	fprintf(fp, "emulator.chrgen=%i\n", emulator.chrgen);
 
-	/* sdl_emulator.speed */
+	/* emulator.speed */
 	strcpy(key, "emulator.speed"); strcpy(value, "");
-	if (sdl_emulator.speed == 10) {
+	if (emulator.speed == 10) {
 		strcat(value, "200");
-	} else if (sdl_emulator.speed == 20) {
+	} else if (emulator.speed == 20) {
 		strcat(value, "100");
-	} else if (sdl_emulator.speed == 30) {
+	} else if (emulator.speed == 30) {
 		strcat(value, "66");
-	} else if (sdl_emulator.speed == 40) {
+	} else if (emulator.speed == 40) {
 		strcat(value, "50");
 	}
 	fprintf(fp, "%s=%s\n", key, value);
 
-	fprintf(fp, "emulator.frameskip=%i\n", sdl_emulator.frameskip);
+	fprintf(fp, "emulator.frameskip=%i\n", emulator.frameskip);
 
-	/* sdl_emulator.model */
+	/* emulator.model */
 	strcpy(key, "emulator.model"); strcpy(value, "");
-	if (*sdl_emulator.model == MODEL_ZX80) {
+	if (*emulator.model == MODEL_ZX80) {
 		strcat(value, "MODEL_ZX80");
-	} else if (*sdl_emulator.model == MODEL_ZX81) {
+	} else if (*emulator.model == MODEL_ZX81) {
 		strcat(value, "MODEL_ZX81");
-	} else if (*sdl_emulator.model == MODEL_ZX80_8K) {
+	} else if (*emulator.model == MODEL_ZX80_8K) {
 		strcat(value, "MODEL_ZX80_8K");
 	}
 	fprintf(fp, "%s=%s\n", key, value);
 
-	fprintf(fp, "emulator.ramsize=%i\n", sdl_emulator.ramsize);
+	fprintf(fp, "emulator.ramsize=%i\n", emulator.ramsize);
 
-	/* sdl_emulator.invert */
+	/* emulator.invert */
 	strcpy(key, "emulator.invert"); strcpy(value, "");
-	if (sdl_emulator.invert) {
+	if (emulator.invert) {
 		strcat(value, "TRUE");
 	} else {
 		strcat(value, "FALSE");
 	}
 	fprintf(fp, "%s=%s\n", key, value);
 
-	fprintf(fp, "sound.volume=%i\n", sdl_sound.volume);
+	fprintf(fp, "sound.volume=%i\n", audio.volume);
 
-	/* sdl_sound.device */
+	/* audio.device */
 	strcpy(key, "sound.device"); strcpy(value, "");
-	if (sdl_sound.device == DEVICE_NONE) {
+	if (audio.device == DEVICE_NONE) {
 		strcat(value, "DEVICE_NONE");
-	} else if (sdl_sound.device == DEVICE_QUICKSILVA) {
+	} else if (audio.device == DEVICE_QUICKSILVA) {
 		strcat(value, "DEVICE_QUICKSILVA");
-	} else if (sdl_sound.device == DEVICE_ZONX) {
+	} else if (audio.device == DEVICE_ZONX) {
 		strcat(value, "DEVICE_ZONX");
-	} else if (sdl_sound.device == DEVICE_VSYNC) {
+	} else if (audio.device == DEVICE_VSYNC) {
 		strcat(value, "DEVICE_VSYNC");
 	}
 	fprintf(fp, "%s=%s\n", key, value);
 
-	/* sdl_sound.stereo */
+	/* audio.stereo */
 	strcpy(key, "sound.stereo"); strcpy(value, "");
-	if (sdl_sound.stereo) {
+	if (audio.stereo) {
 		strcat(value, "TRUE");
 	} else {
 		strcat(value, "FALSE");
@@ -966,15 +896,15 @@ void rcfile_write(void) {
  * On exit: returns TRUE on error
  *          else FALSE */
 
-int sdl_zxroms_init(void) {
+int zxroms_init(void) {
 	int retval = FALSE;
 	char filename[256];
 	int count;
 	FILE *fp;
 
 	for (count = 0; count < 2; count++) {
-		if ((count == 0 && !sdl_zx80rom.state) || 
-			(count == 1 && !sdl_zx81rom.state)) {
+		if ((count == 0 && !zx80rom.state) || 
+			(count == 1 && !zx81rom.state)) {
 			/* Prepare the relevant filename */
 			if (count == 0) {
 				strcpy(filename, PACKAGE_DATA_DIR);
@@ -992,11 +922,11 @@ int sdl_zxroms_init(void) {
 			} else {
 				/* Read in the data */
 				if (count == 0) {
-					fread(sdl_zx80rom.data, 1, 4 * 1024, fp);
-					sdl_zx80rom.state = TRUE;
+					fread(zx80rom.data, 1, 4 * 1024, fp);
+					zx80rom.state = TRUE;
 				} else {
-					fread(sdl_zx81rom.data, 1, 8 * 1024, fp);
-					sdl_zx81rom.state = TRUE;
+					fread(zx81rom.data, 1, 8 * 1024, fp);
+					zx81rom.state = TRUE;
 				}
 				fclose(fp);
 			}

@@ -14,7 +14,7 @@ static int bad;
 
 int sound_freq;				/* sound.c's */
 void front_sound_lock(int on) { (void)on; }
-void sdl_sound_frame(unsigned char *data, int len);
+void audio_frame(unsigned char *data, int len);
 
 /* the sound buffer in and out, and the sample formats */
 static void sound(void) {
@@ -26,7 +26,7 @@ static void sound(void) {
 
 	for (round = 0; round < 40; round++) {		/* over the wrap */
 		for (i = 0; i < 3000; i++) in[i] = (unsigned char)(round + i * 7);
-		sdl_sound_frame(in, 3000);
+		audio_frame(in, 3000);
 		n = emu_sound_read(out, 1000);
 		n += emu_sound_read(out + n, 5000);
 		if (n != 3000 || memcmp(in, out, 3000)) got++;

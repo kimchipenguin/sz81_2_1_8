@@ -16,12 +16,10 @@
  */
 
 /* Includes */
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "common.h"
 #include "loadp.h"
-#ifdef PLATFORM_ATARI
 #include "atari.h"
-#endif
 
 /* Error macros */
 #define ERROR_D() mem[16384] = 12;
@@ -45,9 +43,6 @@ void fread_unsigned_short_little_endian(unsigned short *target, FILE *fp);
 void fread_int_little_endian(int *target, FILE *fp);
 void fread_unsigned_long_little_endian(unsigned long *target, FILE *fp);
 
-#ifdef PLATFORM_RISCOS
-extern char riscos_prog_dir[];
-#endif
 
 /***************************************************************************
  * Load File Dialog Directory List Populate                                *
@@ -60,7 +55,7 @@ extern char riscos_prog_dir[];
 void load_file_dialog_dirlist_populate(int refresh) {
 	int filetypes;
 
-	if (*sdl_emulator.model == MODEL_ZX80) {
+	if (*emulator.model == MODEL_ZX80) {
 		filetypes = DIRLIST_FILETYPE_ZX80;
 	} else {
 		filetypes = DIRLIST_FILETYPE_ZX81;
@@ -98,17 +93,7 @@ int save_state_dialog_slots_populate(void) {
 		save_state_dialog.slots[count] = 0;
 
 	/* Build a path to the currently loaded program's save state folder */
-	#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_ATARI)
 		strcpy(foldername, LOCAL_DATA_DIR);
-	#elif defined(PLATFORM_RISCOS)
-		strcpy(foldername, riscos_prog_dir);
-		strcatdelimiter(foldername);
-		strcat(foldername, LOCAL_DATA_DIR);
-	#else
-		strcpy(foldername, getenv ("HOME"));
-		strcatdelimiter(foldername);
-		strcat(foldername, LOCAL_DATA_DIR);
-	#endif
 	strcatdelimiter(foldername);
 	strcat(foldername, LOCAL_SAVSTA_DIR);
 	strcatdelimiter(foldername);
@@ -145,10 +130,10 @@ int save_state_dialog_slots_populate(void) {
 			if (strlen(direntry->d_name) >= 5 &&
 				direntry->d_name[strlen(direntry->d_name) - 5] >= '1' &&
 				direntry->d_name[strlen(direntry->d_name) - 5] <= '9' &&
-				((*sdl_emulator.model == MODEL_ZX80 &&
-				sdl_filetype_casecmp(direntry->d_name, ".sso") == 0) ||
-				(((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)) &&
-				sdl_filetype_casecmp(direntry->d_name, ".ssp") == 0))) {
+				((*emulator.model == MODEL_ZX80 &&
+				filetype_casecmp(direntry->d_name, ".sso") == 0) ||
+				(((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)) &&
+				filetype_casecmp(direntry->d_name, ".ssp") == 0))) {
 				save_state_dialog.slots[direntry->d_name
 					[strlen(direntry->d_name) - 5] - '1'] = TRUE;
 			}
@@ -177,7 +162,7 @@ int save_state_dialog_slots_populate(void) {
  *  On exit: returns TRUE on error,  REPEAT if prepared for ROM save
  *           else FALSE */
 
-int sdl_save_file(int parameter, int method) {
+int save_file(int parameter, int method) {
 	char fullpath[256]={0}, filename[256];
 	struct Notification notification;
 	int retval = FALSE;
@@ -282,13 +267,13 @@ int sdl_save_file(int parameter, int method) {
 				/* Add a file extension if one hasn't already been affixed and it is not a memory save*/
 				if (zx80_4k) {
 					/* Add a file extension if one hasn't already been affixed */
-					if (sdl_filetype_casecmp(filename, ".o") != 0 &&
-						sdl_filetype_casecmp(filename, ".80") != 0)
+					if (filetype_casecmp(filename, ".o") != 0 &&
+						filetype_casecmp(filename, ".80") != 0)
 						strcat(filename, ".o");
 				}
 				else {
-					if (sdl_filetype_casecmp(filename, ".p") != 0 &&
-						sdl_filetype_casecmp(filename, ".81") != 0)
+					if (filetype_casecmp(filename, ".p") != 0 &&
+						filetype_casecmp(filename, ".81") != 0)
 						strcat(filename, ".p");
 				}
 			}
@@ -302,17 +287,7 @@ int sdl_save_file(int parameter, int method) {
 		}
 	} else if (method == SAVE_FILE_METHOD_STATESAVE) {
 		/* Build a path to the currently loaded program's save state folder */
-		#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_ATARI)
 			strcpy(fullpath, LOCAL_DATA_DIR);
-		#elif defined(PLATFORM_RISCOS)
-			strcpy(fullpath, riscos_prog_dir);
-			strcatdelimiter(fullpath);
-			strcat(fullpath, LOCAL_DATA_DIR);
-		#else
-			strcpy(fullpath, getenv ("HOME"));
-			strcatdelimiter(fullpath);
-			strcat(fullpath, LOCAL_DATA_DIR);
-		#endif
 		strcatdelimiter(fullpath);
 		strcat(fullpath, LOCAL_SAVSTA_DIR);
 		strcatdelimiter(fullpath);
@@ -323,9 +298,9 @@ int sdl_save_file(int parameter, int method) {
 		strcat(fullpath, file_dialog_basename(load_file_dialog.loaded));
 		strcatdelimiter(fullpath);
 		/* Form an appropriate filename */
-		if (*sdl_emulator.model == MODEL_ZX80) {
+		if (*emulator.model == MODEL_ZX80) {
 			sprintf(filename, "savsta%i.sso", parameter + 1);
-		} else if ((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)) {
+		} else if ((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)) {
 			sprintf(filename, "savsta%i.ssp", parameter + 1);
 		}
 		/* Append filename to fullpath */
@@ -339,7 +314,7 @@ int sdl_save_file(int parameter, int method) {
 			/* Printer variables are reinitialised when a new file
 				* is opened on output so saving them is futile.
 				* Saving keyports and sound variables is unneccessary.
-				* signal_int_flag is being updated by the SDL timer
+				* signal_int_flag is being updated by the frame timer
 				* likely in another thread so no point in saving that.
 				* refresh_screen I'm forcing to 1 anyway.
 				*
@@ -355,7 +330,7 @@ int sdl_save_file(int parameter, int method) {
 
 			/* The entire contents of memory */
 			fwrite(mem, 1, 64 * 1024, fp);	/* unsigned char */
-            fwrite_int_little_endian(&sdl_emulator.ramsize, fp);
+            fwrite_int_little_endian(&emulator.ramsize, fp);
 
 			/* Variables from z80.h */
 			fwrite_unsigned_long_little_endian(&frames, fp);
@@ -454,9 +429,9 @@ int sdl_save_file(int parameter, int method) {
 			else
             {
 				/* Write up to and including E_LINE */
-				if (*sdl_emulator.model == MODEL_ZX80) {
+				if (*emulator.model == MODEL_ZX80) {
 					fwrite(mem + 0x4000, 1, (mem[0x400b] << 8 | mem[0x400a]) - 0x4000, fp);
-				} else if ((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)) {
+				} else if ((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)) {
 					fwrite(mem + 0x4009, 1, (mem[0x4015] << 8 | mem[0x4014]) - 0x4009, fp);
 				}
 				/* Copy fullpath across to the load file dialog as
@@ -510,7 +485,7 @@ int sdl_save_file(int parameter, int method) {
  *  On exit: returns TRUE on error, REPEAT if prepared for ROM load
  *           else FALSE */
 
-int sdl_load_file(int parameter, int method) {
+int load_file(int parameter, int method) {
 	char fullpath[256] = {0}, filename[256];
 	struct Notification notification;
 	int retval = FALSE;
@@ -529,30 +504,25 @@ int sdl_load_file(int parameter, int method) {
 
 	if (method == LOAD_FILE_METHOD_AUTOLOAD) {
 		/* Check that the file type is compatible with the machine model */
-		if ((*sdl_emulator.model == MODEL_ZX80 &&
-			(sdl_filetype_casecmp(sdl_com_line.filename, ".o") == 0 ||
-			sdl_filetype_casecmp(sdl_com_line.filename, ".80") == 0)) ||
-			(((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)) &&
-			(sdl_filetype_casecmp(sdl_com_line.filename, ".p") == 0 ||
-			sdl_filetype_casecmp(sdl_com_line.filename, ".81") == 0)) ||
-            (sdl_filetype_casecmp(sdl_com_line.filename, ".p81") == 0)) {
+		if ((*emulator.model == MODEL_ZX80 &&
+			(filetype_casecmp(com_line.filename, ".o") == 0 ||
+			filetype_casecmp(com_line.filename, ".80") == 0)) ||
+			(((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)) &&
+			(filetype_casecmp(com_line.filename, ".p") == 0 ||
+			filetype_casecmp(com_line.filename, ".81") == 0)) ||
+            (filetype_casecmp(com_line.filename, ".p81") == 0)) {
 			/* Copy the filename to fullpath which we'll be using below */
-			strcpy(fullpath, sdl_com_line.filename);
+			strcpy(fullpath, com_line.filename);
 		} else {
 			fprintf(stderr, "%s: File type is incompatible with machine model.\n",
 				__func__);
 			retval = TRUE;
 		}
 	} else if (method == LOAD_FILE_METHOD_FORCEDLOAD) {
-		#ifdef __amigaos4__
-			strcpy(fullpath, amiga_file_request_retval);
-		#else
-			#ifdef PLATFORM_ATARI
 			if (atari_file_request_retval) {
 				strcpy(fullpath, atari_file_request_retval);
 				atari_file_request_retval = NULL;
 			} else
-			#endif
 			{
 			/* Build a path from the last entered directory */
 			strcpy(fullpath, load_file_dialog.dir);
@@ -562,23 +532,15 @@ int sdl_load_file(int parameter, int method) {
 			strcat(fullpath, load_file_dialog.dirlist +
 				load_file_dialog.dirlist_selected * load_file_dialog.dirlist_sizeof);
 			}
-		#endif
 	} else if (method == LOAD_FILE_METHOD_SELECTLOAD) {
 		/* Let the load file dialog know what we are doing */
 		load_file_dialog.method = method;
 
-		#ifdef __amigaos4__
-			/* This will return NULL if the user cancelled */
-			if ((amiga_file_request_retval = amiga_file_request("SZ81: Load file", FALSE)) != NULL)
-				load_file_dialog.method = LOAD_FILE_METHOD_SELECTLOADOK;
-		#else
-			#ifdef PLATFORM_ATARI
 			if (atari_aes_available()) {
 				/* This will return NULL if the user cancelled */
 				if ((atari_file_request_retval = atari_file_request("LOAD")) != NULL)
 					load_file_dialog.method = LOAD_FILE_METHOD_SELECTLOADOK;
 			} else
-			#endif
 			{
 			/* Show the load file dialog */
 			toggle_ldfile_state();
@@ -587,19 +549,13 @@ int sdl_load_file(int parameter, int method) {
 			 * which will close the dialog */
 			emulator_hold(&load_file_dialog.state);
 			}
-		#endif
 
 		/* If Load was selected then the method will have been updated */
 		if (load_file_dialog.method == LOAD_FILE_METHOD_SELECTLOADOK) {
-			#ifdef __amigaos4__
-				strcpy(fullpath, amiga_file_request_retval);
-			#else
-				#ifdef PLATFORM_ATARI
 				if (atari_file_request_retval) {
 					strcpy(fullpath, atari_file_request_retval);
 					atari_file_request_retval = NULL;
 				} else
-				#endif
 				{
 				/* Build a path from the last entered directory */
 				strcpy(fullpath, load_file_dialog.dir);
@@ -609,23 +565,12 @@ int sdl_load_file(int parameter, int method) {
 				strcat(fullpath, load_file_dialog.dirlist +
 					load_file_dialog.dirlist_selected * load_file_dialog.dirlist_sizeof);
 				}
-			#endif
 		} else {
 			retval = TRUE;
 		}
 	} else if (method == LOAD_FILE_METHOD_STATELOAD) {
 		/* Build a path to the currently loaded program's save state folder */
-		#if defined(PLATFORM_GP2X) || defined(__amigaos4__) || defined(_WIN32) || defined(PLATFORM_ATARI)
 			strcpy(fullpath, LOCAL_DATA_DIR);
-		#elif defined(PLATFORM_RISCOS)
-			strcpy(fullpath, riscos_prog_dir);
-			strcatdelimiter(fullpath);
-			strcat(fullpath, LOCAL_DATA_DIR);
-		#else
-			strcpy(fullpath, getenv ("HOME"));
-			strcatdelimiter(fullpath);
-			strcat(fullpath, LOCAL_DATA_DIR);
-		#endif
 		strcatdelimiter(fullpath);
 		strcat(fullpath, LOCAL_SAVSTA_DIR);
 		strcatdelimiter(fullpath);
@@ -636,9 +581,9 @@ int sdl_load_file(int parameter, int method) {
 		strcat(fullpath, file_dialog_basename(load_file_dialog.loaded));
 		strcatdelimiter(fullpath);
 		/* Form an appropriate filename */
-		if (*sdl_emulator.model == MODEL_ZX80) {
+		if (*emulator.model == MODEL_ZX80) {
 			sprintf(filename, "savsta%i.sso", parameter + 1);
-		} else if ((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)) {
+		} else if ((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)) {
 			sprintf(filename, "savsta%i.ssp", parameter + 1);
 		}
 		/* Append filename to fullpath */
@@ -664,7 +609,7 @@ int sdl_load_file(int parameter, int method) {
           			ERROR_INV1();
           			retval = TRUE;
 				}
-				else if (start >= (0x4000 + sdl_emulator.ramsize * 0x400)) {
+				else if (start >= (0x4000 + emulator.ramsize * 0x400)) {
 						// start address cannot be greater than top of RAM
          				fprintf(stderr, "Mem load address %i higher than top of RAM, generating error 3\n", start);
 						ERROR_INV3();
@@ -673,8 +618,8 @@ int sdl_load_file(int parameter, int method) {
 			}
 			else {
 				/* Add a file extension if one hasn't already been affixed */
-				if (sdl_filetype_casecmp(filename, ".p") != 0 &&
-					sdl_filetype_casecmp(filename, ".81") != 0)
+				if (filetype_casecmp(filename, ".p") != 0 &&
+					filetype_casecmp(filename, ".81") != 0)
 					strcat(filename, ".p");
 			}
 		}
@@ -696,10 +641,6 @@ int sdl_load_file(int parameter, int method) {
 #if 0
 				/* Add the local program dir.  This will only really work
 				 * on platforms that aren't changing load_file_dialog.dir */
-				#ifdef __amigaos4__
-					strcat(fullpath, LOCAL_PROGRM_DIR);
-					strcatdelimiter(fullpath);
-				#endif
 #endif
 				/* Add translated program name */
 				strcat(fullpath, filename);
@@ -714,7 +655,7 @@ int sdl_load_file(int parameter, int method) {
                     /* Printer variables are reinitialised when a new file
                      * is opened on output so saving them is futile.
                      * Saving keyports and sound variables is unneccessary.
-                     * signal_int_flag is being updated by the SDL timer
+                     * signal_int_flag is being updated by the frame timer
                      * likely in another thread so no point in saving that.
                      * refresh_screen I'm forcing to 1 anyway.
                      *
@@ -730,8 +671,8 @@ int sdl_load_file(int parameter, int method) {
 
                     /* The entire contents of memory */
                     fread(mem, 1, 64 * 1024, fp);	/* unsigned char */
-                    fread_int_little_endian(&sdl_emulator.ramsize, fp);
-                    sdl_emulator_ramsize = sdl_emulator.ramsize; // Prevent reset
+                    fread_int_little_endian(&emulator.ramsize, fp);
+                    emulator_ramsize = emulator.ramsize; // Prevent reset
 
                     /* Variables from z80.h */
                     fread_unsigned_long_little_endian(&frames, fp);
@@ -816,7 +757,7 @@ int sdl_load_file(int parameter, int method) {
 
                     fread_int_little_endian(&interrupted, fp);
                     fread_int_little_endian(&zx80, fp);
-                    sdl_emulator_model = zx80;
+                    emulator_model = zx80;
 
                     fread_int_little_endian(&chromamode, fp);
                     fread(&bordercolour, 1, 1, fp);
@@ -826,7 +767,7 @@ int sdl_load_file(int parameter, int method) {
 
                     // Restore memory partition and display offsets
                     rom4k = (zx80 == 1) ? 1 : 0;
-                    init_mem_structures(sdl_emulator.ramsize);
+                    init_mem_structures(emulator.ramsize);
                     rom4k ? rom4kPatches() : rom8kPatches();
                     setDisplayBoundaries();
 				} else {
@@ -847,7 +788,7 @@ int sdl_load_file(int parameter, int method) {
 						 * Note that the ZX81's RAMTOP won't be greater than 0x8000
 						 * unless POKEd by the user.
 						 */
-						if (*sdl_emulator.model == MODEL_ZX80) {
+						if (*emulator.model == MODEL_ZX80) {
 							/* Registers (common values) */
 							a = 0x00; f = 0x44; b = 0x00; c = 0x00;
 							d = 0x07; e = 0xae; h = 0x40; l = 0x2a;
@@ -858,10 +799,10 @@ int sdl_load_file(int parameter, int method) {
 							iff1 = 0x00; iff2 = 0x00; im = 0x02;
 							radjust = 0x6a;
 							/* Machine Stack (common values) */
-							if (sdl_emulator.ramsize >= 16) {
+							if (emulator.ramsize >= 16) {
 								sp = 0x8000 - 4;
 							} else {
-								sp = 0x4000 - 4 + sdl_emulator.ramsize * 1024;
+								sp = 0x4000 - 4 + emulator.ramsize * 1024;
 							}
 							mem[sp + 0] = 0x47;
 							mem[sp + 1] = 0x04;
@@ -869,10 +810,10 @@ int sdl_load_file(int parameter, int method) {
 							mem[sp + 3] = 0x3f;
 							/* Now override if RAM configuration changes things
 							 * (there's a possibility these changes are unimportant) */
-							if (sdl_emulator.ramsize == 16) {
+							if (emulator.ramsize == 16) {
 								mem[sp + 2] = 0x22;
 							}
-						} else if ((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K)){
+						} else if ((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K)){
 							/* Registers (common values) */
 							a = 0x0b; f = 0x00; b = 0x00; c = 0x02;
 							d = 0x40; e = 0x9b; h = 0x40; l = 0x99;
@@ -883,10 +824,10 @@ int sdl_load_file(int parameter, int method) {
 							iff1 = 0; iff2 = 0; im = 2;
 							radjust = 0xa4;
 							/* GOSUB Stack (common values) */
-							if (sdl_emulator.ramsize >= 16) {
+							if (emulator.ramsize >= 16) {
 								sp = 0x8000 - 4;
 							} else {
-								sp = 0x4000 - 4 + sdl_emulator.ramsize * 1024;
+								sp = 0x4000 - 4 + emulator.ramsize * 1024;
 							}
 							mem[sp + 0] = 0x76;
 							mem[sp + 1] = 0x06;
@@ -894,7 +835,7 @@ int sdl_load_file(int parameter, int method) {
 							mem[sp + 3] = 0x3e;
 							/* Now override if RAM configuration changes things,
 							   without these changes Multi-scroll sometimes fail to start */
-							if (sdl_emulator.ramsize >= 4) {
+							if (emulator.ramsize >= 4) {
 								d = 0x43; h = 0x43;
 								a1 = 0xec; b1 = 0x81; c1 = 0x02;
 								radjust = 0xa9;
@@ -911,10 +852,10 @@ int sdl_load_file(int parameter, int method) {
 							mem[0x4008] = 0xff;				/* PPC hi */
 						}
 					}
-					if (sdl_emulator.ramsize > 48) {
+					if (emulator.ramsize > 48) {
 						ramsize = 48;
 					} else {
-						ramsize = sdl_emulator.ramsize;
+						ramsize = emulator.ramsize;
 					}
 
 					if (start < 0)
@@ -927,14 +868,14 @@ int sdl_load_file(int parameter, int method) {
                         else
                         {
                             /* Read in up to 48K of data */
-                            if (*sdl_emulator.model == MODEL_ZX80)
+                            if (*emulator.model == MODEL_ZX80)
                             {
                                 fread(mem + 0x4000, 1, ramsize * 1024, fp);
                             }
-                            else if ((*sdl_emulator.model == MODEL_ZX81) || (*sdl_emulator.model == MODEL_ZX80_8K))
+                            else if ((*emulator.model == MODEL_ZX81) || (*emulator.model == MODEL_ZX80_8K))
                             {
                                 // Skip the file name if .p81
-                                if (sdl_filetype_casecmp(fullpath, ".p81") == 0)
+                                if (filetype_casecmp(fullpath, ".p81") == 0)
                                 {
                                     while (!(fgetc(fp) & 0x80));
                                 }
@@ -1034,14 +975,12 @@ int sdl_load_file(int parameter, int method) {
 		}
         else
         {
-#ifdef PLATFORM_ATARI
             /* A palette file may come with the program */
             if (method != LOAD_FILE_METHOD_STATELOAD)
                 atari_palette_load(fullpath);
-#endif
             if (repeat && rom_patches.load.use_rom)
             {
-                loadPInitialise(fullpath, parameter, *sdl_emulator.model == MODEL_ZX80);
+                loadPInitialise(fullpath, parameter, *emulator.model == MODEL_ZX80);
             }
         }
 	}
@@ -1067,14 +1006,8 @@ int sdl_load_file(int parameter, int method) {
 void strcatdelimiter(char *toappendto) {
 	static char delimiter[2] = {DIR_DELIMITER_CHAR, 0};
 
-	#if defined(__amigaos4__)
-		if (toappendto[strlen(toappendto) - 1] != DIR_DELIMITER_CHAR &&
-			toappendto[strlen(toappendto) - 1] != ':')
-			strcat(toappendto, delimiter);
-	#else
 		if (toappendto[strlen(toappendto) - 1] != DIR_DELIMITER_CHAR)
 			strcat(toappendto, delimiter);
-	#endif
 }
 
 /***************************************************************************
@@ -1099,18 +1032,11 @@ char *file_dialog_basename(char *dir) {
 		/* Move leftwards up to a delimiter, root or nothing */
 		while (index >= 1 &&
 			basename[index - 1] != DIR_DELIMITER_CHAR
-		#if defined(__amigaos4__)
-			&& basename[index - 1] != ':'
-		#endif
 			) index--;
 
 		/* Do we need to return root? */
 		if (index >= 1 && basename[index] == 0 &&
-		#if defined(__amigaos4__)
-			basename[index - 1] == ':'
-		#else
 			basename[index - 1] == DIR_DELIMITER_CHAR
-		#endif
 			) index--;
 	}
 
@@ -1152,17 +1078,11 @@ void file_dialog_cd(char *dir, char *direntry) {
 			/* Truncate leftwards up to a delimiter, root or nothing */
 			while (index >= 1 &&
 				dir[index - 1] != DIR_DELIMITER_CHAR
-			#if defined(__amigaos4__) || defined(_WIN32)
-				&& dir[index - 1] != ':'
-			#endif
 				) dir[--index] = 0;
 
 			/* Do we need to cut the directory delimiter? */
 			if (index >= 2 &&
 				dir[index - 1] == DIR_DELIMITER_CHAR
-			#if defined(_WIN32)
-				&& dir[index - 2] != ':'
-			#endif
 				) dir[--index] = 0;
 		}
 	} else {
@@ -1253,22 +1173,22 @@ void dirlist_populate(char *dir, char **dirlist, int *dirlist_sizeof,
 				} else if (S_ISDIR(filestatus.st_mode)) {
 					found = TRUE;
 				} else if (filetypes & DIRLIST_FILETYPE_ZX80 &&
-					sdl_filetype_casecmp(direntry->d_name, ".o") == 0) {
+					filetype_casecmp(direntry->d_name, ".o") == 0) {
 					found = TRUE;
 				} else if (filetypes & DIRLIST_FILETYPE_ZX80 &&
-					sdl_filetype_casecmp(direntry->d_name, ".80") == 0) {
+					filetype_casecmp(direntry->d_name, ".80") == 0) {
 					found = TRUE;
 				} else if (filetypes & DIRLIST_FILETYPE_ZX81 &&
-					sdl_filetype_casecmp(direntry->d_name, ".p") == 0) {
+					filetype_casecmp(direntry->d_name, ".p") == 0) {
 					found = TRUE;
 				} else if (filetypes & DIRLIST_FILETYPE_ZX81 &&
-					sdl_filetype_casecmp(direntry->d_name, ".81") == 0) {
+					filetype_casecmp(direntry->d_name, ".81") == 0) {
 					found = TRUE;
 				} else if (filetypes & (DIRLIST_FILETYPE_ZX81 | DIRLIST_FILETYPE_ZX80) &&
-					sdl_filetype_casecmp(direntry->d_name, ".p81") == 0) {
+					filetype_casecmp(direntry->d_name, ".p81") == 0) {
 					found = TRUE;
 				} else if (filetypes & DIRLIST_FILETYPE_TXT &&
-					sdl_filetype_casecmp(direntry->d_name, ".txt") == 0) {
+					filetype_casecmp(direntry->d_name, ".txt") == 0) {
 					found = TRUE;
 				}
 
@@ -1366,7 +1286,7 @@ void dirlist_populate(char *dir, char **dirlist, int *dirlist_sizeof,
 /* On exit: returns TRUE on error
  *          else FALSE */
 
-int sdl_filetype_casecmp(char *filename, char *filetype) {
+int filetype_casecmp(char *filename, char *filetype) {
 	int retval = FALSE;
 
 	if (filename == NULL || filetype == NULL || strlen(filename) < strlen(filetype) ||

@@ -1,7 +1,7 @@
-/* emu_sound.c - see emu_sound.h. No SDL calls. sdl_sound_frame() moved here
- * from sdl_sound.c. */
+/* emu_sound.c - see emu_sound.h. audio_frame() moved here
+ * from sz81's former sdl_sound.c. */
 
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "emu_sound.h"
 #include <stdint.h>
 
@@ -11,7 +11,6 @@
 #define LONG_ALIGN 3
 #endif
 
-#ifdef OSS_SOUND_SUPPORT
 
 /***************************************************************************
  * Sound Frame                                                             *
@@ -19,7 +18,7 @@
 /* This function receives sound data from the emulator which we store in our
  * linear sound buffer. It is read later by the sound device */
 
-void sdl_sound_frame(unsigned char *data, int len) {
+void audio_frame(unsigned char *data, int len) {
 	static int ovfcnt = 0;
 	int used, over, n;
 
@@ -28,49 +27,48 @@ void sdl_sound_frame(unsigned char *data, int len) {
 		data += len - (SOUND_BUFFER_SIZE - 1);
 		len = SOUND_BUFFER_SIZE - 1;
 	}
-	used = (sdl_sound.buffer_end - sdl_sound.buffer_start + SOUND_BUFFER_SIZE) %
+	used = (audio.buffer_end - audio.buffer_start + SOUND_BUFFER_SIZE) %
 		SOUND_BUFFER_SIZE;
 	over = used + len - (SOUND_BUFFER_SIZE - 1);
 	if (over > 0) {				/* drop the oldest */
-		sdl_sound.buffer_start = (sdl_sound.buffer_start + over) % SOUND_BUFFER_SIZE;
+		audio.buffer_start = (audio.buffer_start + over) % SOUND_BUFFER_SIZE;
 		if (ovfcnt++ < 10) fprintf(stderr, "%s: Sound buffer overflow\n", __func__);
 	}
-	n = SOUND_BUFFER_SIZE - sdl_sound.buffer_end;	/* up to the wrap */
+	n = SOUND_BUFFER_SIZE - audio.buffer_end;	/* up to the wrap */
 	if (n > len) n = len;
-	memcpy(sdl_sound.buffer + sdl_sound.buffer_end, data, n);
-	memcpy(sdl_sound.buffer, data + n, len - n);
-	sdl_sound.buffer_end = (sdl_sound.buffer_end + len) % SOUND_BUFFER_SIZE;
+	memcpy(audio.buffer + audio.buffer_end, data, n);
+	memcpy(audio.buffer, data + n, len - n);
+	audio.buffer_end = (audio.buffer_end + len) % SOUND_BUFFER_SIZE;
 	front_sound_lock(FALSE);
 }
 
-#endif	/* OSS_SOUND_SUPPORT */
 
 void emu_sound_flush(void) {
-	sdl_sound.buffer_start = sdl_sound.buffer_end = 0;
+	audio.buffer_start = audio.buffer_end = 0;
 }
 
 void emu_sound_opened(int freq) {
 	extern int sound_freq;		/* sound.c */
 
 	sound_freq = freq;
-	sdl_sound.state = TRUE;
+	audio.state = TRUE;
 }
 
 void emu_sound_closed(void) {
-	sdl_sound.state = FALSE;
+	audio.state = FALSE;
 }
 
 int emu_sound_read(unsigned char *dst, int n) {
-	int used = (sdl_sound.buffer_end - sdl_sound.buffer_start + SOUND_BUFFER_SIZE) %
+	int used = (audio.buffer_end - audio.buffer_start + SOUND_BUFFER_SIZE) %
 		SOUND_BUFFER_SIZE;
 	int first;
 
 	if (n > used) n = used;
-	first = SOUND_BUFFER_SIZE - sdl_sound.buffer_start;	/* up to the wrap */
+	first = SOUND_BUFFER_SIZE - audio.buffer_start;	/* up to the wrap */
 	if (first > n) first = n;
-	memcpy(dst, sdl_sound.buffer + sdl_sound.buffer_start, first);
-	memcpy(dst + first, sdl_sound.buffer, n - first);
-	sdl_sound.buffer_start = (sdl_sound.buffer_start + n) % SOUND_BUFFER_SIZE;
+	memcpy(dst, audio.buffer + audio.buffer_start, first);
+	memcpy(dst + first, audio.buffer, n - first);
+	audio.buffer_start = (audio.buffer_start + n) % SOUND_BUFFER_SIZE;
 	return n;
 }
 

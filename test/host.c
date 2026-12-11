@@ -1,8 +1,8 @@
 /* host.c - the test net: the whole of sz81 on the Mac, driven by a script
  *
- * Built with -DPLATFORM_ATARI, so it runs the code paths of the Atari
- * build; this file stands in for atari.c, and replaces the SDL calls that
- * depend on time or an audio device, so a run is repeatable. See
+ * The Atari build's sources with native.c; this file stands in for
+ * atari.c and native_gem.c, and replaces what depends on time or an audio
+ * device, so a run is repeatable. See
  * host_test.sh and readme.txt.
  *
  * Script lines: <poll> <command> [arguments]. A "poll" is one call of
@@ -15,19 +15,17 @@
 #include <stdint.h>
 #include <dirent.h>
 #include <zlib.h>
-#include <SDL/SDL.h>
-#include "sdl.h"
+#include "keys.h"
+#include "sz81.h"
 #include "common.h"
 #include "sound.h"
 #include "z80.h"
-#include "sdl_engine.h"
+#include "sz81.h"
 #include "atari.h"
 #include "emu_sound.h"
-#ifdef SZ81_NATIVE	/* the native front end: no SDL at all */
 #include "native.h"
 #include "chroma.h"
 int get_filename_next_highest(char *dir, char *format);
-#endif
 
 extern int signal_int_flag;
 extern unsigned char *const scrnbmp;
@@ -43,21 +41,20 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n) {
 	return h;
 }
 
-/* ------------------------------------------------------- SDL, made steady */
+/* ------------------------------------------------------ time, made steady */
 
-Uint32 SDL_GetTicks(void) { return (Uint32)(polls * 20); }
-void SDL_Delay(Uint32 ms) { (void)ms; signal_int_flag = 1; }
-#ifdef SZ81_NATIVE
+uint32_t get_ticks(void) { return (uint32_t)(polls * 20); }
+void delay_ms(uint32_t ms) { (void)ms; signal_int_flag = 1; }
 /* instead of atari_sound.c: the samples stay as sz81 makes them */
 void front_sound_lock(int on) { (void)on; }
-int sdl_sound_init(int freq, int *stereo, int *sixteenbit) {
+int audio_init(int freq, int *stereo, int *sixteenbit) {
 	(void)stereo;
 	emu_sound_flush();
 	emu_sound_opened(freq);
 	*sixteenbit = 0;
 	return 0;
 }
-void sdl_sound_end(void) { emu_sound_closed(); }
+void audio_end(void) { emu_sound_closed(); }
 /* instead of native_gem.c */
 int nv_init(void) { return 1; }
 void nv_desktop(int *w, int *h) { *w = 1024; *h = 768; }
@@ -71,31 +68,17 @@ int nv_focus(void) { return 1; }
 void nv_pump(void) { }
 void nv_alert(const char *text) { printf("alert %s\n", text); }
 void nv_exit(void) { }
-void atari_function_key(int sym) { printf("function key %d\n", sym == SDLK_F1 ? 1 : 2); }
-#else
-int SDL_SetTimer(Uint32 interval, SDL_TimerCallback callback) {
-	(void)interval; (void)callback;
-	return 0;
-}
-int SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained) {
-	if (obtained) *obtained = *desired;
-	return 0;
-}
-void SDL_PauseAudio(int on) { (void)on; }
-void SDL_LockAudio(void) { }
-void SDL_UnlockAudio(void) { }
-void SDL_CloseAudio(void) { }
-#endif
+void atari_function_key(int sym) { printf("function key %d\n", sym == KEY_F1 ? 1 : 2); }
 
 /* What the audio callback would have played since the last poll */
 static void sound_drain(void) {
-	while (sdl_sound.buffer_start != sdl_sound.buffer_end) {
-		unsigned char s = sdl_sound.buffer[sdl_sound.buffer_start];
+	while (audio.buffer_start != audio.buffer_end) {
+		unsigned char s = audio.buffer[audio.buffer_start];
 
 		sound_hash = fnv(sound_hash, &s, 1);
 		sound_samples++;
 		if (s != 128 && s != 0) sound_loud++;
-		sdl_sound.buffer_start = (sdl_sound.buffer_start + 1) % SOUND_BUFFER_SIZE;
+		audio.buffer_start = (audio.buffer_start + 1) % SOUND_BUFFER_SIZE;
 	}
 }
 
@@ -106,33 +89,33 @@ static struct { long poll; char line[160]; } cmds[MAXCMD];
 static int ncmds, next_cmd;
 static char file_request[256];
 
-static const struct { const char *name; SDLKey sym; } keys[] = {
-	{ "return", SDLK_RETURN }, { "space", SDLK_SPACE }, { "shift", SDLK_LSHIFT },
-	{ "period", SDLK_PERIOD }, { "up", SDLK_UP }, { "down", SDLK_DOWN },
-	{ "left", SDLK_LEFT }, { "right", SDLK_RIGHT }, { "backspace", SDLK_BACKSPACE },
-	{ "escape", SDLK_ESCAPE }, { "minus", SDLK_MINUS }, { "equals", SDLK_EQUALS },
-	{ "f1", SDLK_F1 }, { "f2", SDLK_F2 }, { "f4", SDLK_F4 }, { "f5", SDLK_F5 },
-	{ "f8", SDLK_F8 }, { "f12", SDLK_F12 },
+static const struct { const char *name; KeySym sym; } keys[] = {
+	{ "return", KEY_RETURN }, { "space", KEY_SPACE }, { "shift", KEY_LSHIFT },
+	{ "period", KEY_PERIOD }, { "up", KEY_UP }, { "down", KEY_DOWN },
+	{ "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "backspace", KEY_BACKSPACE },
+	{ "escape", KEY_ESCAPE }, { "minus", KEY_MINUS }, { "equals", KEY_EQUALS },
+	{ "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f4", KEY_F4 }, { "f5", KEY_F5 },
+	{ "f8", KEY_F8 }, { "f12", KEY_F12 },
 };
 
-static SDLKey key_sym(const char *s) {
+static KeySym key_sym(const char *s) {
 	unsigned i;
 
-	if (strlen(s) == 1) return (SDLKey)s[0];
+	if (strlen(s) == 1) return (KeySym)s[0];
 	for (i = 0; i < sizeof(keys) / sizeof(*keys); i++)
 		if (!strcmp(s, keys[i].name)) return keys[i].sym;
 	fprintf(stderr, "host: unknown key %s\n", s);
 	exit(2);
 }
 
-static void push_key(SDLKey sym, int down) {
-	SDL_Event e;
+static void push_key(KeySym sym, int down) {
+	InputEvent e;
 
 	memset(&e, 0, sizeof(e));
-	e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
-	e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+	e.type = down ? EV_KEYDOWN : EV_KEYUP;
+	e.key.state = down ? EV_PRESSED : EV_RELEASED;
 	e.key.keysym.sym = sym;
-	SDL_PushEvent(&e);
+	push_event(&e);
 }
 
 static void check(void) {
@@ -142,18 +125,11 @@ static void check(void) {
 
 	for (y = 0; y < disp.height; y++)
 		pic = fnv(pic, scrnbmp + y * disp.stride_byte, bytes);
-#ifndef SZ81_NATIVE
-	surf = fnv(surf, video.screen->pixels, (size_t)video.screen->pitch * video.screen->h);
-#endif
 	printf("poll %ld picture %016llx surface %016llx %dx%d sound %016llx %ld/%ld model %d ram %d\n",
 		polls, (unsigned long long)pic, (unsigned long long)surf,
-#ifndef SZ81_NATIVE
-		video.screen->w, video.screen->h,
-#else
 		0, 0,
-#endif
 		(unsigned long long)sound_hash,
-		sound_loud, sound_samples, *sdl_emulator.model, sdl_emulator.ramsize);
+		sound_loud, sound_samples, *emulator.model, emulator.ramsize);
 	if (chromamode) {		/* the colour bytes with the picture */
 		uint64_t col = 1469598103934665603ULL;
 		int y;
@@ -166,7 +142,7 @@ static void check(void) {
 	/* What the settings switched in the core */
 	printf("poll %ld core wrx %d qsudg %d chr128 %d m1not %d lowram %d ay %d type %d vsync %d stereo %d acb %d invert %d\n",
 		polls, useWRX, useQSUDG, chr128, m1not, LowRAM, sound_ay, sound_ay_type,
-		sound_vsync, sound_stereo, sound_stereo_acb, sdl_emulator.invert);
+		sound_vsync, sound_stereo, sound_stereo_acb, emulator.invert);
 }
 
 static unsigned long be32(const unsigned char *p) {
@@ -209,11 +185,7 @@ static void screenshot_compare(void) {
 		pos += len + 12;
 	}
 	if (!w || uncompress(raw, &rawlen, comp, clen) != Z_OK || rawlen != h * (1 + (w * depth + 7) / 8) ||
-#ifndef SZ81_NATIVE
-		(long)w != video.screen->w || (long)h > video.screen->h) {
-#else
 		(long)w != disp.width * video.scale || (long)h != disp.height * video.scale) {
-#endif
 		printf("poll %ld screenshot %s unreadable or %lux%lu\n", polls, best, w, h);
 		return;
 	}
@@ -221,29 +193,20 @@ static void screenshot_compare(void) {
 		for (x = 0; x < (long)w; x++) {
 			int bit = (raw[y * (1 + (w * depth + 7) / 8) + 1 + x * depth / 8] >>
 				(8 - depth - x * depth % 8)) & ((1 << depth) - 1);
-#ifdef SZ81_NATIVE
 			/* against the ZX picture itself, and its two colours */
 			long sx = x / video.scale, sy = y / video.scale;
 			int want = (scrnbmp[sy * disp.stride_byte + sx / 8] >> (7 - sx % 8)) & 1;
-			Uint32 ink = sdl_emulator.invert ? colours.emu_bg : colours.emu_fg;
-			Uint32 pap = sdl_emulator.invert ? colours.emu_fg : colours.emu_bg;
-			Uint32 rgb = (Uint32)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
+			uint32_t ink = emulator.invert ? colours.emu_bg : colours.emu_fg;
+			uint32_t pap = emulator.invert ? colours.emu_fg : colours.emu_bg;
+			uint32_t rgb = (uint32_t)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
 
 			if (chromamode) {
 				unsigned char c = scrnbmpc[sy * disp.stride_byte + sx / 8];
 
 				want = want ? c & 15 : c >> 4;
-				rgb = (Uint32)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
+				rgb = (uint32_t)plte[bit * 3] << 16 | plte[bit * 3 + 1] << 8 | plte[bit * 3 + 2];
 				if (depth != 4 || bit != want || rgb != chroma_rgb[want]) bad++;
 			} else if (bit != want || rgb != (bit ? ink : pap)) bad++;
-#else
-			unsigned char *px = (unsigned char *)video.screen->pixels + y * video.screen->pitch +
-				x * video.screen->format->BytesPerPixel;
-			Uint32 v = video.screen->format->BytesPerPixel == 2 ? *(Uint16 *)px : *(Uint32 *)px;
-			Uint32 want = SDL_MapRGB(video.screen->format, plte[bit * 3], plte[bit * 3 + 1], plte[bit * 3 + 2]);
-
-			if (v != want) bad++;
-#endif
 		}
 	printf("poll %ld screenshot %s %lux%lu differing pixels %ld\n", polls, best, w, h, bad);
 }
@@ -258,37 +221,37 @@ static void run_command(const char *line) {
 	} else if (!strcmp(cmd, "key")) {		/* key <name> down|up */
 		push_key(key_sym(a), !strcmp(b, "down"));
 	} else if (!strcmp(cmd, "joy")) {		/* joy <button> down|up */
-		SDL_Event e;
+		InputEvent e;
 
 		memset(&e, 0, sizeof(e));
-		e.type = !strcmp(b, "down") ? SDL_JOYBUTTONDOWN : SDL_JOYBUTTONUP;
+		e.type = !strcmp(b, "down") ? EV_JOYBUTTONDOWN : EV_JOYBUTTONUP;
 		e.jbutton.button = atoi(a);
-		e.jbutton.state = !strcmp(b, "down") ? SDL_PRESSED : SDL_RELEASED;
-		SDL_PushEvent(&e);
+		e.jbutton.state = !strcmp(b, "down") ? EV_PRESSED : EV_RELEASED;
+		push_event(&e);
 	} else if (!strcmp(cmd, "load")) {		/* load <file>, as File > Open */
 		snprintf(file_request, sizeof(file_request), "%s", a);
 		toggle_ldfile_state();
 	} else if (!strcmp(cmd, "savestate")) {		/* savestate <slot 0-8> */
 		save_state_dialog_slots_populate();	/* makes the folders */
-		printf("savestate %s -> %d\n", a, sdl_save_file(atoi(a), SAVE_FILE_METHOD_STATESAVE));
+		printf("savestate %s -> %d\n", a, save_file(atoi(a), SAVE_FILE_METHOD_STATESAVE));
 	} else if (!strcmp(cmd, "loadstate")) {
 		save_state_dialog_slots_populate();
-		printf("loadstate %s -> %d\n", a, sdl_load_file(atoi(a), LOAD_FILE_METHOD_STATELOAD));
+		printf("loadstate %s -> %d\n", a, load_file(atoi(a), LOAD_FILE_METHOD_STATELOAD));
 		refresh_screen = 1;
 	} else if (!strcmp(cmd, "set")) {		/* set <setting> <value> */
 		int v = atoi(b);
 
-		if (!strcmp(a, "model")) *sdl_emulator.model = v;
-		else if (!strcmp(a, "ram")) sdl_emulator.ramsize = v;
-		else if (!strcmp(a, "m1not")) sdl_emulator.m1not = v;
-		else if (!strcmp(a, "wrx")) sdl_emulator.wrx = v;
-		else if (!strcmp(a, "chrgen")) sdl_emulator.chrgen = v;
-		else if (!strcmp(a, "invert")) sdl_emulator.invert = v;
-		else if (!strcmp(a, "frameskip")) sdl_emulator.frameskip = v;
-		else if (!strcmp(a, "device")) sdl_sound.device = v;
-		else if (!strcmp(a, "stereo")) sdl_sound.stereo = v;
-		else if (!strcmp(a, "volume")) sdl_sound.volume = v;
-		else if (!strcmp(a, "repeat")) sdl_key_repeat.delay = v;
+		if (!strcmp(a, "model")) *emulator.model = v;
+		else if (!strcmp(a, "ram")) emulator.ramsize = v;
+		else if (!strcmp(a, "m1not")) emulator.m1not = v;
+		else if (!strcmp(a, "wrx")) emulator.wrx = v;
+		else if (!strcmp(a, "chrgen")) emulator.chrgen = v;
+		else if (!strcmp(a, "invert")) emulator.invert = v;
+		else if (!strcmp(a, "frameskip")) emulator.frameskip = v;
+		else if (!strcmp(a, "device")) audio.device = v;
+		else if (!strcmp(a, "stereo")) audio.stereo = v;
+		else if (!strcmp(a, "volume")) audio.volume = v;
+		else if (!strcmp(a, "repeat")) key_repeat.delay = v;
 		else { fprintf(stderr, "host: unknown setting %s\n", a); exit(2); }
 		rcfile.rewrite = TRUE;
 	} else if (!strcmp(cmd, "poke")) {		/* poke <address> <byte,byte,...> */
@@ -300,10 +263,6 @@ static void run_command(const char *line) {
 			p = strchr(p, ',');
 		}
 	} else if (!strcmp(cmd, "screenshot")) {
-#ifndef SZ81_NATIVE
-		/* Chroma's is taken from the surface by atari.c, not here */
-		if (chromamode) return;
-#endif
 		save_screenshot();
 		screenshot_compare();
 	} else if (!strcmp(cmd, "reset")) {
@@ -320,7 +279,6 @@ static void run_command(const char *line) {
 
 char *atari_file_request_retval;
 
-int atari_gem_driver(void) { return 1; }	/* a window: 240 lines */
 int atari_aes_available(void) { return 1; }
 
 char *atari_file_request(const char *title) {
@@ -340,7 +298,6 @@ void atari_poll(void) {
 }
 
 void atari_idle(int ms) { (void)ms; signal_int_flag = 1; }
-int atari_save_png(SDL_Surface *surface, const char *filename) { (void)surface; (void)filename; return 0; }
 void atari_sound_poll(void) { }
 void atari_sound_hush(void) { }
 void atari_palette_load(const char *program) { (void)program; }
@@ -350,12 +307,8 @@ int atari_sstate_dialog(int mode) { (void)mode; return 0; }
 /* ------------------------------------------------------------------ main */
 
 #undef main
-#ifdef SZ81_NATIVE
 int sz81_main(int argc, char *argv[]);
-#define SDL_main sz81_main
-#else
-int SDL_main(int argc, char *argv[]);
-#endif
+#define sz81_main sz81_main
 
 int main(int argc, char *argv[]) {
 	static char *args[] = { "sz81", NULL };
@@ -378,5 +331,5 @@ int main(int argc, char *argv[]) {
 	}
 	fclose(f);
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	return SDL_main(1, args);
+	return sz81_main(1, args);
 }
